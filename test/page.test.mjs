@@ -58,3 +58,6 @@ assert.throws(() => page(g, null, { view: "<p>{nope == 1 ? 'x'}</p>" }), /reads 
 assert.throws(() => page(g, null, { view: '<div><b on:click={a == 1}>x</b></div>' }), /names no action/);
 // Same expression in two pages: one node.
 page(g, null, { view: "<p class={open ? 'is-open' : 'is-closed'}>x</p>" });
+
+// focus={expr} is client-only behaviour: never an attribute in SSR.
+assert.equal(compile('<div><input focus={a}></div>', known).ssr({ a: true }), '<div><input></div>');

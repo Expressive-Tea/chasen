@@ -6,6 +6,7 @@
 // Template syntax:
 //   {name}            text hole; must be the only content of its element
 //   attr={name}       attribute hole (class sets className; null/false removes the attribute)
+//   focus={expr}      focuses the element when expr becomes truthy (not rendered as an attribute)
 //   on:click={act}    event, names an action (delegated by the caller via node['$on:click'])
 //   if={name}         element rendered only while obj[name] is truthy; a following <x else> sibling renders otherwise
 //   each={list}       element whose children are a list, rendered by ctx.each (also inside if/else branches)
@@ -138,7 +139,7 @@ export function expr(src) {
 const LIT = { true: true, false: false, null: null };
 
 const PROPS = new Set(['checked', 'value', 'selected', 'indeterminate']); // live state: set the property, not the attribute
-const attrSSR = (name, v) => (v == null || v === false ? '' : v === true ? ' ' + name : ` ${name}="${esc(v)}"`);
+const attrSSR = (name, v) => (name === 'focus' || v == null || v === false ? '' : v === true ? ' ' + name : ` ${name}="${esc(v)}"`);
 const hasIf = (c) => !!c?.tag && c.attrs.some((a) => a.name === 'if' && a.hole);
 const isElse = (c) => !!c?.tag && c.attrs.some((a) => a.name === 'else' && !a.hole);
 
@@ -208,6 +209,8 @@ function build(root, opts, nested) {
     : (n) => { let c = n.firstElementChild; for (let j = 0; j < k; j++) c = c.nextElementSibling; return c; });
   const walker = (path) => path.reduce((f, k) => { const s = step(k); return f ? (el) => s(f(el)) : s; }, null) ?? ((el) => el);
   const setter = (b) => b.kind === 'text' ? (n, v) => { n.textContent = v ?? ''; }
+    // After the whole synchronous update (a source field renders before the derived fields that may unhide the element).
+    : b.attr === 'focus' ? (n, v) => { if (v) queueMicrotask(() => n.focus()); }
     : b.attr === 'class' ? (n, v) => { n.className = v ?? ''; }
     : PROPS.has(b.attr) ? (b.attr === 'value' ? (n, v) => { if (n.value !== String(v ?? '')) n.value = v ?? ''; } : (n, v) => { n[b.attr] = !!v; })
     : (n, v) => { if (v == null || v === false) n.removeAttribute(b.attr); else n.setAttribute(b.attr, v === true ? '' : v); };

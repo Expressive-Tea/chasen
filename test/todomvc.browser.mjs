@@ -43,6 +43,7 @@ await p.keyboard.press('Enter');
 assert.deepEqual(await titles(), ['buy green tea', 'whisk matcha', 'drink']);
 assert.equal(await p.locator('.todo-list li').first().getAttribute('class'), '');
 await p.locator('.todo-list li label').nth(2).dblclick();
+assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('.todo-list li .edit')[2]), true, 'focus follows the row being edited');
 await p.locator('.todo-list li .edit').nth(2).fill('nope');
 await p.keyboard.press('Escape');
 assert.deepEqual(await titles(), ['buy green tea', 'whisk matcha', 'drink'], 'escape cancels');

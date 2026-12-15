@@ -154,6 +154,15 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## focus={expr} (2026-12-15)
+
+Pain point 3 from TodoMVC, solved declaratively instead of with element refs: `focus={expr}` focuses the element when the
+hole becomes truthy (setters only run on change, so it fires on the transition). Never rendered in SSR. The focus is queued
+as a microtask: a source field renders before the derived fields of the same update, so focusing synchronously hit the edit
+input while it was still `display:none` (the TodoMVC test caught it). TodoMVC's `edit` is now `() => ({ editing: true })`
+(no querySelector, no queueMicrotask); 94 → 91 lines. Refs are not added; add them when a case appears that a hole can't express.
+No benchmark: only templates with a `focus` hole take the new setter; other holes are unchanged.
+
 ## Hole expressions and one action signature (2026-12-15)
 
 Pain points 1 and 2 from TodoMVC.
@@ -181,7 +190,7 @@ change from the previous run. Runtime 6.8 kb gz (was ~5.9). **Not benchmarked**:
 hash, edit with Enter/Escape/empty-deletes, clear completed, singular count, localStorage persistence, sections hidden when empty).
 App + runtime bundled and minified: **7.2 kb gz**.
 
-What hurt while writing it (1 and 2 addressed in the next section):
+What hurt while writing it (1–3 addressed in later sections):
 1. **Row and page actions have different signatures**: page `(e, values)`, row `(row, e)`. Row actions reach graph values
    through a closure over `g` (`g.values.todos`). Should be one shape, e.g. `(ctx)` with `{ e, v, row }`.
 2. **No expressions in holes**: the filter links needed three derived nodes (`allSel`, `activeSel`, `completedSel`) for one

@@ -64,15 +64,12 @@ const app = page(g, document.getElementById('app'), {
           <label on:dblclick={edit}>{title}</label>
           <button class="destroy" on:click={destroy}></button>
         </div>
-        <input class="edit" value={title} on:keydown={editKey} on:focusout={save}>
+        <input class="edit" value={title} focus={editing} on:keydown={editKey} on:focusout={save}>
       </li>`,
       actions: {
         toggle: (e, { todos }, r) => ({ todos: mapTodo(todos, r.key, (t) => ({ ...t, done: !t.done })) }),
         destroy: (e, { todos }, r) => ({ todos: todos.filter((t) => t.id !== r.key) }),
-        edit(e, v, r) {
-          queueMicrotask(() => { const input = r.el.querySelector('.edit'); input.value = r.title; input.focus(); });
-          return { editing: true };
-        },
+        edit: () => ({ editing: true }),
         editKey(e, v, r) {
           if (e.key === 'Enter') e.target.blur();                       // focusout saves
           if (e.key === 'Escape') { e.target.value = r.title; return { editing: false }; }
