@@ -1,0 +1,162 @@
+# Chasen — results and design notes
+
+Started 2026-12-14 as a spike in the Green Tea container (`.workspace/spike/dag-ui`), moved here 2026-12-15.
+Paths below are relative to `core/`: runtime in `src/`, tests in `test/`.
+
+UI as a dependency graph (Green Tea's needs/provides model). No runtime deps. Run: `npm test`.
+
+## What it proves (all in test.mjs)
+
+1. **Boot-time errors**: a missing need or a cycle fails before anything renders.
+2. **Placement derived from the graph**: nodes downstream of client state are client; the rest stay on the server. No `"use client"`.
+3. **Payload = boundary only**: server-only data (`user`, `prices`, `greeting`) never reaches the browser; only `price` crosses.
+4. **Resume, not hydrate-by-rerun**: client starts with 0 computations.
+5. **Glitch-free updates**: one topological pass; a diamond node runs once and never sees mixed inputs.
+6. **Equal result prunes downstream**; setting the same value runs nothing.
+7. **`explain(node)`**: why something updated, as a chain from the graph.
+8. **Server state is read-only on the client** (`set` on it throws).
+
+## Different from React / Svelte / Solid
+
+- React: VDOM diff of a subtree. Svelte 5 / Solid: signals, deps discovered at runtime. Here: deps declared, checked and ordered before render.
+- Server/client split is computed, not annotated (React RSC) and not manual (Qwik `$`).
+
+## Benchmark (2026-12-14) — `npm run bench -- '{"n":10000,"depth":1000,"runs":10}'`
+
+Headless Chromium (Playwright 1.66), one Mac, median ms of script + forced layout (no paint). Versions: solid-js 2.0.5, svelte 5.61.0, react 19.3.1.
+Ops: `create` N rows + a chain of `depth` derived nodes; `update10` relabel every 10th row (batched);
+`select` one global source fanned out to N derived nodes; `bump` head of the chain. The harness checks the DOM after every op.
+
+| n=10000, depth=1000 | create | update10 | select | bump | bundle kb* |
+|---|---|---|---|---|---|
+| chasen (after fix) | 50 | 4.0 | 2.2 | 1.3 | 4.5 |
+| chasen (first cut) | 49 | 5.0 | 3.0 | 2.0 | 4.4 |
+| Solid 2 | 33 | 3.6 | 1.9 | 1.1 | 27 |
+| Svelte 5 | 37 | 4.5 | 2.7 | 1.5 | 53 |
+| React 19 | 32 | 4.7 | 2.5 | 2.3 | 220 |
+
+\* minified bundle including the shared harness. Two runs agreed within ~5%.
+Depth 5000: chasen bump 0.9 vs Solid 0.4; **Svelte 5 overflowed the stack** (recursive derived chain).
+
+Reading:
+- Updates: within ~10-20% of Solid, ahead of Svelte 5 and React. The fix that got there: walk only dependents of what changed, and `run(values)` instead of building an input object per call.
+- Create: ~50% slower than everyone. Cost is the runtime boot (validation + topo sort over 31k string keys). A compiler would move that to build time; not done.
+- Bundle: smallest by far, but the spike has no templates/lists, so the gap is not a fair claim yet.
+
+Not measured: paint, memory, lists (add/remove/swap — the spike has no dynamic nodes), Solid/Svelte with their real compiled templates
+(here all three use the same hand-built DOM + effects), SSR/resume time, payload size.
+
+## Dynamic nodes and lists (2026-12-14)
+
+- `g.add(batch)` / `g.remove(names)`: same checks as boot (missing need, cycle, duplicate) and remove refuses while
+  something still needs the node. New nodes only need existing or same-batch nodes, so they append to the topological
+  order with no re-sort.
+- `list.js`: keyed list; each item is a small subgraph. DOM moves keep the LIS of old positions (a swap moves 2 rows).
+
+### js-framework-benchmark-style ops — `node bench/lists/run.mjs`
+
+Real paths for the others: Solid 2 JSX compiled with babel-preset-solid 2.0.0-rc.2, a compiled Svelte 5 component with keyed `{#each}`,
+React 19 with keys + memo. Same row DOM for all. Ops run in sequence on one mount (jfb runs each op on a fresh page). Median ms, script + forced layout, no paint. Two runs agreed within ~5%.
+
+| | create1k | replace1k | update10 | select | swap | remove | clear1k | create10k | append1k | clear11k | kb* |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| chasen | 7.0 | 7.3 | 0.4 | 0.2 | 0.3 | 0.3 | 0.7 | 73 | 10.9 | 9.3 | 4.7 |
+| Solid 2 | 3.7 | 4.1 | 0.4 | 0.1 | 0.2 | 0.1 | 0.4 | 37 | 5.7 | 4.8 | 39 |
+| Svelte 5 | 4.0 | 4.6 | 0.4 | 0.2 | 0.3 | 0.2 | 0.5 | 42 | 7.4 | 8.0 | 66 |
+| React 19 | 4.6 | 5.7 | 0.5 | 0.1 | 4.2 | 0.3 | 0.9 | 134 | 7.6 | 9.3 | 218 |
+
+\* minified framework + adapter, no harness.
+
+Reading: updates, select, swap and remove are on par. **Creating and clearing rows is ~2x Solid.**
+Profile of create10k (`node bench/lists/prof.mjs`): ~25 ms layout (same for everyone), ~45 ms our JS vs ~11 ms Solid JS:
+graph add 6.5, per-row mount 21.6 (string node names: `'l' + id` concatenated and hashed several times per row), list bookkeeping ~17.
+Switching the graph's internal tables from objects to Maps changed nothing measurable.
+
+**Diagnosis:** per-item named nodes are the wrong unit. Every row pays the boot checks and string-keyed bookkeeping.
+
+## Item scope (2026-12-14) — done, replaces per-item named nodes
+
+`list(g, parent, { key, needs, fields, mount, render })`: the row's subgraph (`fields`) is validated once when the list is
+created (outer needs exist, field needs provided, no cycles), like a route's subgraph at boot. Each row is a plain object, no names,
+no per-row checks. The list is **one node** in the graph that needs the outer nodes (`selected`), so removing `selected` while the
+list exists is refused. Outer change → one pass over rows rerunning only the fields that read it (plans cached per change set).
+Fast paths: fresh/clear/full replace (one fragment) and append (old rows untouched).
+
+| | create1k | replace1k | update10 | select | swap | remove | clear1k | create10k | append1k | clear11k | kb |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **chasen (item scope)** | **3.4** | **3.9** | 0.4 | 0.1 | 0.4 | 0.3 | **0.3** | **34** | 5.2 | **3.8** | **6.1** |
+| chasen (named nodes) | 7.0 | 7.3 | 0.4 | 0.2 | 0.3 | 0.3 | 0.7 | 73 | 10.9 | 9.3 | 4.7 |
+| Solid 2 | 3.6 | 4.0 | 0.4 | 0.1 | 0.2 | 0.1 | 0.4 | 36 | 5.4 | 4.5 | 39 |
+| Svelte 5 | 4.0 | 4.5 | 0.4 | 0.1 | 0.3 | 0.2 | 0.5 | 42 | 7.3 | 7.8 | 66 |
+| React 19 | 4.7 | 5.8 | 0.5 | 0.1 | 4.2 | 0.3 | 0.9 | 133 | 7.6 | 9.4 | 218 |
+
+Two runs agreed within ~5%. Reading: on par with Solid 2 everywhere; slightly ahead on create/clear, slightly behind on swap/remove
+(0.1–0.2 ms, near timer resolution). Ahead of Svelte 5 and React 19 on most ops. Bundle ~6 kb vs 39/66/218.
+
+Lost with item scope (to decide): row fields have no `explain()`, no server/client placement per field (rows are client),
+and a field whose value didn't change still reruns its dependents within the row.
+
+## Matching Solid on swap/remove (2026-12-14)
+
+`list.set` now trims the common prefix/suffix and swaps crossed ends directly (udomdiff-style) before falling back to LIS on the
+middle; pure insert/remove in the middle skip the diff. `test-list-fuzz.mjs`: 3000 random ops (replace, append, prepend, swap,
+remove, reverse, shuffle, insert) checked against the expected order; swap of rows 1/998 = 2 DOM moves.
+
+## jfb-style run (2026-12-14) — `node bench/lists/jfb.mjs '{"runs":15}'`
+
+Each measurement on a **fresh page**, 5 warmup iterations, timed from op start **until after paint** (rAF + task; headless
+Chromium with vsync/frame-rate limit off). Median of 15.
+
+| ms | create1k | replace1k | update10 | select | swap | remove | create10k | append1k | clear1k |
+|---|---|---|---|---|---|---|---|---|---|
+| **chasen** | **6.4** | **5.1** | 2.2 | 1.3 | 1.7 | 2.2 | **44.9** | **4.8** | 1.4 |
+| Solid 2 | 7.2 | 6.9 | 2.1 | 1.3 | 1.7 | 2.3 | 48.5 | 5.5 | 1.3 |
+| Svelte 5 | 7.7 | 6.0 | 2.0 | 1.3 | 1.7 | 2.3 | 53.5 | 5.5 | 1.3 |
+| React 19 | 8.1 | 7.6 | 1.1* | 0.3* | 5.9 | 1.5* | 298.5 | 7.1 | 1.1 |
+
+\* React's small ops come out *below* the ~1.2 ms frame floor everyone else shows: its scheduler likely shifts which frame the
+rAF lands in. Treat React's small-op numbers from this method as unreliable; the large ops are consistent with the in-page run.
+
+Sequential in-page run after the diff change (`bench/lists/run.mjs`): swap 0.1 (Solid 0.2), remove 0.1 (Solid 0.1); everything
+else unchanged — chasen ≤ Solid on every op.
+
+### Memory (JS heap after forced GC, MB)
+
+| | ready | 1k rows | +update10 ×5 | +create/clear 1k ×5 |
+|---|---|---|---|---|
+| **chasen** | **1.20** | **1.44** | **1.46** | **1.30** |
+| Solid 2 | 1.28 | 2.61 | 2.67 | 1.64 |
+| Svelte 5 | 1.39 | 2.74 | 2.81 | 1.82 |
+| React 19 | 1.75 | 2.82 | 3.12 | 2.46 |
+
+1k rows cost chasen ~0.24 MB vs ~1.3 MB for Solid/Svelte (one plain object per row, no per-row signal/effect nodes).
+
+## SSR + hydration (2026-12-14) — `node bench/ssr/run.mjs '{"runs":15}'`
+
+Same page in all four: a 100-paragraph article that depends only on server data + 1000 interactive rows. Real SSR paths:
+Solid 2 (`generate: 'ssr', hydratable` + `hydrate`), Svelte 5 (`svelte/server` + `hydrate`), React 19 (`renderToString` +
+`hydrateRoot`). Checked after hydration: the server DOM node is the same object (no re-render) and `select` works. Two runs agreed.
+
+| | ssr ms | html kb | payload kb | doc gz kb | client js kb (gz) | hydrate ms |
+|---|---|---|---|---|---|---|
+| **chasen** | **0.19** | 80.7 | **29.1** | **11.3** | **7.0 (3.0)** | **0.9** |
+| Solid 2 | 0.32 | 91.8 | 51.0 | 15.0 | 62.9 (24.9) | 7.8 |
+| Svelte 5 | 0.27 | 80.7 | 51.0 | 11.8 | 65.5 (24.7) | 5.5 |
+| React 19 | 4.18 | 80.7 | 51.0 | 11.8 | 218.3 (67.8) | 13.2 |
+
+Why: the graph places `title`/`body` on the server (no client state downstream), so the article is plain HTML — not in the
+payload, not walked or claimed at hydration. Rows are adopted in order, their fields recomputed (cheap), no DOM touched.
+
+Caveats:
+- The payload win (29 vs 51 kb) shrinks after gzip (11.3 vs 11.8 kb doc) because the article text compresses well; real content will vary.
+- Solid 2 (server components) and React (RSC via a framework) can also keep the article server-only with explicit annotations; not measured.
+- chasen's row view is written three times (mount / ssr / adopt); a compiler would emit them from one template.
+- Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
+- ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
+
+## Not covered
+
+- Templates: only text holes. No attributes, events, lists/keyed lists, conditionals.
+- No compiler: `shipsCode` reports which `run` functions would ship; nothing is tree-shaken.
+- Types: `flow()`-style compile-time check of needs, like core.
+- Wiring server sources to real Green Tea providers/steps (the unified server+UI graph).

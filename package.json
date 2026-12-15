@@ -1,0 +1,35 @@
+{
+  "name": "@expressive-tea/chasen",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A web UI framework where the UI is a dependency graph: needs and provides checked up front, no virtual DOM, server/client placement derived from the graph.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test 'test/*.test.mjs'",
+    "bench:static": "node bench/run.mjs",
+    "bench:lists": "node bench/lists/run.mjs",
+    "bench:jfb": "node bench/lists/jfb.mjs",
+    "bench:ssr": "node bench/ssr/run.mjs"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.19",
+    "@solidjs/web": "^2.0.5",
+    "babel-preset-solid": "^2.0.0-rc.2",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "solid-js": "^2.0.5",
+    "svelte": "^5.61.0"
+  }
+}
