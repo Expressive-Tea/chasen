@@ -51,7 +51,8 @@ g.explain('title');     // why something updated, from the graph
 ```sh
 npm install
 npm test               # graph, list, compiler, page and a 3000-step randomized list diff check
-npm run test:browser   # page() in real Chromium: hydrate and mount
+npm run test:browser   # page() in real Chromium (hydrate, mount) and the full TodoMVC spec
+npm run example        # http://localhost:5173/examples/todomvc/ (no build step)
 npm run bench:jfb      # js-framework-benchmark-style ops vs Solid 2, Svelte 5, React 19 (headless Chromium)
 npm run bench:ssr      # SSR + hydration of the same page: chasen, Solid, Svelte, React, Next RSC (build bench/rsc first)
 ```

@@ -20,7 +20,8 @@
     "bench:lists": "node bench/lists/run.mjs",
     "bench:jfb": "node bench/lists/jfb.mjs",
     "bench:ssr": "node bench/ssr/run.mjs",
-    "test:browser": "node test/browser.mjs"
+    "test:browser": "node test/browser.mjs && node test/todomvc.browser.mjs",
+    "example": "node examples/serve.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.19",
@@ -31,6 +32,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "solid-js": "^2.0.5",
-    "svelte": "^5.61.0"
+    "svelte": "^5.61.0",
+    "todomvc-app-css": "^2.4.3"
   }
 }

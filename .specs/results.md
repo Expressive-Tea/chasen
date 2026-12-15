@@ -154,6 +154,25 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## TodoMVC example (2026-12-15)
+
+`examples/todomvc/` (99 lines of JS, no build step, official todomvc-app-css). `npm run example` serves it;
+`test/todomvc.browser.mjs` drives the full spec with real keyboard/mouse in Chromium (add/trim, toggle, toggle-all, filters via
+hash, edit with Enter/Escape/empty-deletes, clear completed, singular count, localStorage persistence, sections hidden when empty).
+App + runtime bundled and minified: **7.2 kb gz**.
+
+What hurt while writing it (candidates for the next iteration, not yet changed):
+1. **Row and page actions have different signatures**: page `(e, values)`, row `(row, e)`. Row actions reach graph values
+   through a closure over `g` (`g.values.todos`). Should be one shape, e.g. `(ctx)` with `{ e, v, row }`.
+2. **No expressions in holes**: the filter links needed three derived nodes (`allSel`, `activeSel`, `completedSel`) for one
+   `class={filter === 'x' ? 'selected' : ''}`. Derived nodes are the honest answer (explainable, placed), but a row-level or
+   parametrised field would cut the boilerplate.
+3. **No element refs**: focusing the edit input needs `queueMicrotask` + `row.el.querySelector` (runs before the class change
+   is painted only by luck of ordering).
+4. **Row-local state** (`editing`) works as a field with `value: () => false` patched by actions; it is lost if the item
+   object changes while editing. Acceptable for TodoMVC.
+5. Two-way input binding is not needed: reading `e.target.value` in the action was enough.
+
 ## else, each inside if, live attributes, item refresh (2026-12-15)
 
 - `<x if={c}>…</x> <y else>…</y>`: the pair shares one slot. The server marks the else branch with `data-else` so hydration
