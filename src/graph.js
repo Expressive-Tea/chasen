@@ -2,8 +2,6 @@
 // A node is a source ({ value, on }) or derived ({ needs, run }). Nodes can be added and removed at runtime,
 // and every add goes through the same checks as boot: missing provider, cycle.
 
-export const view = (strings, ...holes) => ({ strings, holes });
-const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // init present => client mode: resume from server values, never compute server-placed nodes.
 export function graph(initialDefs, init) {
@@ -94,22 +92,14 @@ export function graph(initialDefs, init) {
   const boundary = () => [...new Set(clientNodes().flatMap(needsOf).filter((d) => where.get(d) === 'server'))];
 
   return {
-    values, where: (n) => where.get(n), has: (n) => defs.has(n), explain, set, add, remove,
+    values, where: (n) => where.get(n), has: (n) => defs.has(n), resumed: !!init, explain, set, add, remove,
     get runs() { return runs; },
     on(n, fn) { const l = listeners.get(n); l ? l.push(fn) : listeners.set(n, [fn]); },
-    // Server holes are plain text (zero client cost); client holes get a marker to bind to.
-    ssr: (v) => v.strings.reduce((html, s, i) => {
-      const h = v.holes[i - 1];
-      return html + (where.get(h) === 'client' ? `<span data-n="${h}">${esc(values[h])}</span>` : esc(values[h])) + s;
-    }),
     // What the browser receives: values for client nodes + the server values they read. Nothing else.
     payload: () => Object.fromEntries([...boundary(), ...clientNodes()].map((n) => [n, values[n]])),
     report: () => {
       const c = clientNodes();
       return { server: ordered().filter((n) => where.get(n) === 'server'), client: c, shipsCode: c.filter((n) => defs.get(n).run), boundary: boundary() };
-    },
-    hydrate(root) {
-      for (const el of root.querySelectorAll('[data-n]')) this.on(el.getAttribute('data-n'), (v) => { el.textContent = String(v); });
     },
   };
 }

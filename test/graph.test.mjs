@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { graph } from '../src/graph.js';
-import { defs, page } from './app.js';
+import { page } from '../src/page.js';
+import { defs, pageView } from './app.js';
 
 // Boot fails on a missing provider and on cycles.
 assert.throws(() => graph({ a: { needs: ['ghost'], run: () => 1 } }), /"a" needs "ghost"/);
@@ -13,8 +14,8 @@ assert.deepEqual(r.server, ['user', 'prices', 'greeting', 'price']);
 assert.deepEqual(r.client, ['seats', 'total', 'doubled', 'check']);
 assert.deepEqual(r.boundary, ['price']);                     // the only server value the client needs
 
-const html = server.ssr(page);
-assert.equal(html, '<h1>Hola, Ana</h1><p>Seats: <span data-n="seats">1</span> - Total: $<span data-n="total">12</span> - <span data-n="check">12/2</span></p>');
+const html = page(server, null, { view: pageView }).ssr();
+assert.equal(html, '<div><h1>Hola, Ana</h1><p>Seats: <b>1</b> Total: <i>12</i> <u>12/2</u></p></div>');
 
 // Payload carries no server-only data (user, prices, greeting never leave the server).
 const payload = JSON.parse(JSON.stringify(server.payload()));
@@ -25,16 +26,13 @@ const client = graph(defs, payload);
 assert.equal(client.runs, 0);
 assert.equal(client.values.greeting, undefined);
 
-// Hydrate against a fake DOM and update: glitch-free diamond, each node runs once.
-const els = ['seats', 'total', 'check'].map((n) => ({ n, textContent: '', getAttribute: () => n }));
-client.hydrate({ querySelectorAll: () => els });
+// Update on the resumed client: glitch-free diamond, each node runs once. (DOM binding is covered by test/browser.mjs.)
 const seen = [];
 client.on('check', (v) => seen.push(v));
 const changed = client.set({ seats: 3 });
 assert.deepEqual(changed, ['seats', 'total', 'doubled', 'check']);
 assert.equal(client.runs, 3);                                // total, doubled, check: once each
 assert.deepEqual(seen, ['36/6']);                            // never an inconsistent '36/2' or '12/6'
-assert.deepEqual(els.map((e) => e.textContent), ['3', '36', '36/6']);
 
 assert.equal(client.explain('check'), 'check <- (total <- (seats), doubled <- (seats))');
 assert.throws(() => client.set({ user: {} }), /not a source|server state/);

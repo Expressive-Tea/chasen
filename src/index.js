@@ -1,3 +1,4 @@
-export { graph, view } from './graph.js';
+export { graph } from './graph.js';
 export { list } from './list.js';
+export { page } from './page.js';
 export { compile } from './compile.js';

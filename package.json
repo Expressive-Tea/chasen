@@ -19,7 +19,8 @@
     "bench:static": "node bench/run.mjs",
     "bench:lists": "node bench/lists/run.mjs",
     "bench:jfb": "node bench/lists/jfb.mjs",
-    "bench:ssr": "node bench/ssr/run.mjs"
+    "bench:ssr": "node bench/ssr/run.mjs",
+    "test:browser": "node test/browser.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.19",

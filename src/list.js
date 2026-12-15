@@ -4,7 +4,9 @@
 import { compile } from './compile.js';
 let lists = 0;
 
-export function list(g, parent, { key, needs = [], fields, view, actions = {}, mount, ssr, adopt, render = {} }) {
+export function list(g, parent, { key, items, needs = [], fields, view, actions = {}, mount, ssr, adopt, render = {} }) {
+  // items: optional graph node holding the array. The list then follows it, and actions can return { [items]: next }.
+  if (items && !g.has(items)) throw new Error(`list: items "${items}" is not a node in the graph`);
   // One template -> mount / ssr / adopt / render. Holes may name fields or 'key'; events name actions.
   let eventTypes = [];
   if (view) {
@@ -12,8 +14,8 @@ export function list(g, parent, { key, needs = [], fields, view, actions = {}, m
     eventTypes = t.eventTypes;
     mount = (r) => { const m = t.mount(r); r.$ = m.refs; m.el.$row = r; return m.el; };
     ssr = (r) => t.ssr(r);
-    adopt = (r, el) => { r.$ = t.adopt(el); el.$row = r; };
-    render = Object.fromEntries(t.names.map((f) => [f, (r, v) => t.update(r.$, f, v)]));
+    adopt = (r, el) => { r.$ = t.adopt(el, r); el.$row = r; };
+    render = Object.fromEntries(t.names.map((f) => [f, (r, v) => t.update(r.$, f, v, r)]));
   }
   // Boot checks for the row template: outer needs exist, field needs are provided, no cycles.
   const outer = new Set(needs);
@@ -59,15 +61,21 @@ export function list(g, parent, { key, needs = [], fields, view, actions = {}, m
   const make = (it) => { const row = init(it); row.el = mount(row); return row; };
 
   // One graph node for the whole list: runs after its outer needs settle, reports which of them changed.
+  // Placement is derived like any node: a list that needs only server data stays on the server (no client code runs).
   const node = `list#${++lists}`;
-  if (needs.length) {
-    let last = needs.map((n) => g.values[n]);
-    g.add({ [node]: { needs, on: 'client', internal: true, run: (v) => {
-      const changed = needs.filter((n, i) => !Object.is(v[n], last[i]));
-      last = needs.map((n) => v[n]);
+  const deps = items ? [...needs, items] : needs;
+  if (deps.length) {
+    let last = deps.map((n) => g.values[n]);
+    g.add({ [node]: { needs: deps, internal: true, run: (v) => {
+      const changed = deps.filter((n, i) => !Object.is(v[n], last[i]));
+      last = deps.map((n) => v[n]);
       return changed;
     } } });
-    g.on(node, (changed) => { if (changed.length) { const p = plan(changed); for (const row of rows.values()) rerun(row, p); } });
+    g.on(node, (changed) => {
+      const outer = items ? changed.filter((n) => n !== items) : changed;
+      if (outer.length) { const p = plan(outer); for (const row of rows.values()) rerun(row, p); }
+      if (items && outer.length !== changed.length) api.set(g.values[items] ?? []);
+    });
   }
 
   // Actions: (row, event) => patch | void. A patch's keys are row source fields (applied to this row) or graph
@@ -171,9 +179,10 @@ export function list(g, parent, { key, needs = [], fields, view, actions = {}, m
       }
       keys = nextKeys;
     },
+    placement: deps.length ? g.where(node) : 'client',
     dispose() {
       if (parent?.removeEventListener) for (const [type, fn] of listeners) parent.removeEventListener(type, fn);
-      if (needs.length) g.remove([node]);
+      if (deps.length) g.remove([node]);
       rows = new Map(); keys = [];
     },
   };

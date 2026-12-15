@@ -154,6 +154,38 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Page templates and conditionals (2026-12-15)
+
+`page(g, root, { view, actions, lists })`: one template for the page whose holes name **graph nodes** (checked against the graph
+when the page is created). Replaces the earlier `view`/`ssr`/`hydrate` with `data-n` spans in `graph.js`.
+- `if={node}`: element rendered only while the node is truthy. When off, its slot holds an empty `<template>`, so element paths
+  stay stable and SSR/hydration need no markers. Holes and events inside an if-block bind when it mounts.
+- `each={name}`: mounts `lists[name]`. A list's `items` can be a graph node; the list follows it and actions can return
+  `{ [items]: next }`. **List placement is derived like any node**: a list whose needs are all server data is a server list,
+  rendered to HTML and never hydrated or recomputed on the client (its items are not in the payload).
+- Page events delegate on the root; rows keep their list's delegation (the page skips events from inside a row).
+- On a resumed client, server-placed holes are not subscribed or updated.
+Limits: `each` inside `if` and `if` on the root element are compile errors; no `else`.
+Whitespace rule changed: indentation (whitespace with a newline) is dropped; a plain space between inline tags is kept.
+
+Tests: `test/page.test.mjs` (SSR, placement, payload, compile errors) and `npm run test:browser` (real Chromium: hydrate and
+fresh mount; server DOM reused, server list not hydrated, server data absent on the client, if on/off, page and row events, items
+node driving the list, derived node inside an if-block).
+
+SSR page now built with `page()` (article = server list, rows = client list). Two runs of 15 agreed:
+
+| | data kb | html gz kb | js kb (gz) | hydrate ms | interactive ms |
+|---|---|---|---|---|---|
+| **chasen (page)** | 29.1 | 11.3 | 13.8 (5.9) | 1.7 | 15.9 |
+| Solid 2 | 51.3 | 15.0 | 62.9 (24.9) | 7.5 | 21.8 |
+| Svelte 5 | 51.3 | 11.8 | 65.6 (24.7) | 5.7 | 21.9 |
+| React 19 | 51.3 | 11.8 | 218.4 (67.8) | 6.7 | 34.0 |
+| Next 16 RSC | 65.7 | 15.1 | 448.6 (134) | – | 35.7 |
+
+Runtime grew 4.5 → 5.9 kb gz (if/each in the compiler, page.js). Chasen's interactive is now a stable 15.9 ms in both batches
+(the earlier 7.2 / 15.5 split did not reappear); interactive minus hydrate is ~14 ms for chasen, Solid and Svelte alike, i.e. HTML
+parse before the script runs.
+
 ## Events (2026-12-15)
 
 Templates: `on:click={select}` names an **action**; an unknown action is a compile error (same rule as a hole with no field).

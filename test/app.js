@@ -1,5 +1,4 @@
 // Shared app definition: the same graph runs on server (SSR) and client (resume).
-import { view } from '../src/graph.js';
 
 export const defs = {
   user:     { value: { name: 'Ana', plan: 'pro' } },          // server source (would come from a server provider)
@@ -12,4 +11,4 @@ export const defs = {
   check:    { needs: ['total', 'doubled'], run: ({ total, doubled }) => `${total}/${doubled}` }, // diamond on seats
 };
 
-export const page = view`<h1>${'greeting'}</h1><p>Seats: ${'seats'} - Total: $${'total'} - ${'check'}</p>`;
+export const pageView = '<div><h1>{greeting}</h1><p>Seats: <b>{seats}</b> Total: <i>{total}</i> <u>{check}</u></p></div>';

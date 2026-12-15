@@ -1,13 +1,18 @@
-// Template compiler: one template, compiled once, gives the three views of it:
-//   ssr(obj)   -> HTML string (server); hole values are read as obj[name]
-//   mount(obj) -> { el, refs } (client, fresh DOM: clone + bind)
-//   adopt(el)  -> refs (client, hydration: find the bound nodes in server DOM, touch nothing)
-// Holes name what the template needs: {name} as an element's only child, or attr={name}.
-// Events name an action: on:click={select}. Unknown holes or actions fail at compile time, like a need with no provider.
-// Events are not rendered in SSR; mount/adopt tag the element (node['$on:click'] = 'select') for delegation.
+// Template compiler: one template, compiled once, gives every view of it:
+//   ssr(obj, ctx)         -> HTML string (server). Hole values are read as obj[name].
+//   mount(obj, ctx)       -> { el, refs } (client, fresh DOM: clone a static shell + bind)
+//   adopt(el, obj, ctx)   -> refs (client, hydration: find the bound nodes in server DOM, touch nothing)
+//   update(refs, name, v, obj, ctx)
+// Template syntax:
+//   {name}            text hole; must be the only content of its element
+//   attr={name}       attribute hole (class sets className; null/false removes the attribute)
+//   on:click={act}    event, names an action (delegated by the caller via node['$on:click'])
+//   if={name}         element rendered only while obj[name] is truthy
+//   each={list}       element whose children are a list, rendered by ctx.each
+// Unknown holes, actions or lists fail at compile time, like a need with no provider.
 //
-// ponytail: a text hole must be the only child of its element (<b>{name}</b>, not "Hi {name}").
-// That keeps server and client DOM shapes identical with no markers; add comment markers if mixed text is needed.
+// ponytail: a text hole must be the only child of its element, and an if-element takes a <template> placeholder slot
+// when off. Both keep server and client DOM shapes identical with no hydration markers.
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const ENT = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -16,6 +21,7 @@ const esc = (v) => {
   const s = String(v ?? '');
   return /[&<>"]/.test(s) ? s.replace(/[&<>"]/g, (c) => ENT[c]) : s;
 };
+const PLACEHOLDER = '<template></template>';
 
 function parse(src) {
   let i = 0;
@@ -34,7 +40,7 @@ function parse(src) {
       const end = src.indexOf('<', i) < 0 ? src.length : src.indexOf('<', i);
       const text = src.slice(i, end);
       i = end;
-      if (!text.trim()) continue; // whitespace between tags is layout, not content
+      if (!text.trim()) { if (!text.includes('\n')) out.push({ text: ' ' }); continue; } // indentation is dropped; a plain space between inline tags is content
       const hole = /^\s*\{([\w$]+)\}\s*$/.exec(text);
       if (hole) out.push({ hole: hole[1] });
       else if (/[{}]/.test(text)) fail('a {hole} must be the only content of its element');
@@ -58,8 +64,8 @@ function parse(src) {
       node.attrs.push(a[4] ? { name: a[1], hole: a[4] } : { name: a[1], value: a[2] ?? a[3] ?? '' });
     }
     if (!VOID.has(node.tag)) node.children = children(node.tag);
-    const holes = node.children.filter((c) => c.hole);
-    if (holes.length && node.children.length > 1) fail(`<${node.tag}>: a {hole} must be the only child of its element`);
+    if (node.children.some((c) => c.hole) && node.children.length > 1) fail(`<${node.tag}>: a {hole} must be the only child of its element`);
+    if (node.attrs.some((a) => a.name === 'each') && node.children.length) fail(`<${node.tag} each>: a list element must be empty in the template`);
     return node;
   };
   ws();
@@ -69,64 +75,125 @@ function parse(src) {
   return root;
 }
 
-export function compile(src, known, actions = new Set()) {
-  const root = parse(src);
-  const bindings = []; // { path: element-child indices from root, name, attr? }
+// known / actions / lists: anything with has(name). Errors list the known names when they are iterable.
+const list = (s) => (s[Symbol.iterator] ? [...s].join(', ') : '');
+export function compile(src, known, actions = new Set(), lists = new Set()) {
+  return build(parse(src), { known, actions, lists }, false);
+}
+
+function build(root, opts, insideIf) {
+  const bindings = []; // { path, name, kind: 'text' | 'attr' | 'if' | 'each', attr?, sub? }
   const events = [];   // { path, type, name }
   const parts = [];    // ssr: strings and binding indices
+  const attrStr = (a) => (a.value === '' ? ' ' + a.name : ` ${a.name}="${esc(a.value)}"`);
   const walk = (node, path) => {
     let open = '<' + node.tag;
+    let each = null;
     for (const a of node.attrs) {
       if (a.hole && a.name.startsWith('on:')) { events.push({ path, type: a.name.slice(3), name: a.hole }); continue; }
-      if (a.hole) { parts.push(open + ' ' + a.name + '="'); open = ''; parts.push(bindings.push({ path, name: a.hole, attr: a.name }) - 1); parts.push('"'); }
-      else open += a.value === '' ? ' ' + a.name : ` ${a.name}="${esc(a.value)}"`;
+      if (a.hole && a.name === 'each') { each = a.hole; continue; }
+      if (a.hole) { parts.push(open + ' ' + a.name + '="'); open = ''; parts.push(bindings.push({ path, name: a.hole, kind: 'attr', attr: a.name }) - 1); parts.push('"'); }
+      else open += attrStr(a);
     }
     parts.push(open + '>');
     if (VOID.has(node.tag)) return;
+    if (each) parts.push(bindings.push({ path, name: each, kind: 'each' }) - 1);
     let k = 0;
     for (const c of node.children) {
-      if (c.hole) parts.push(bindings.push({ path, name: c.hole }) - 1);
+      if (c.hole) parts.push(bindings.push({ path, name: c.hole, kind: 'text' }) - 1);
       else if (c.text) parts.push(esc(c.text));
-      else walk(c, [...path, k++]);
+      else {
+        const cond = c.attrs.find((a) => a.name === 'if' && a.hole);
+        if (cond) {
+          const sub = build({ ...c, attrs: c.attrs.filter((a) => a !== cond) }, opts, true);
+          parts.push(bindings.push({ path: [...path, k++], name: cond.hole, kind: 'if', sub }) - 1);
+        } else walk(c, [...path, k++]);
+      }
     }
     parts.push(`</${node.tag}>`);
   };
+  if (root.attrs.some((a) => a.name === 'if' && a.hole) && !insideIf) throw new Error('template: the root element cannot have if={...}; wrap it');
   walk(root, []);
-  for (const b of bindings) if (!known.has(b.name)) throw new Error(`template: {${b.name}} is not provided (known: ${[...known].join(', ')})`);
-  for (const e of events) if (!actions.has(e.name)) throw new Error(`template: on:${e.type}={${e.name}} names no action (actions: ${[...actions].join(', ') || 'none'})`);
+  for (const b of bindings) {
+    if (b.kind === 'each') {
+      if (insideIf) throw new Error(`template: each={${b.name}} inside an if={...} block is not supported`);
+      if (!opts.lists.has(b.name)) throw new Error(`template: each={${b.name}} names no list (lists: ${list(opts.lists) || 'none'})`);
+    } else if (!opts.known.has(b.name)) throw new Error(`template: {${b.name}} is not provided${list(opts.known) ? ` (known: ${list(opts.known)})` : ''}`);
+  }
+  for (const e of events) if (!opts.actions.has(e.name)) throw new Error(`template: on:${e.type}={${e.name}} names no action (actions: ${list(opts.actions) || 'none'})`);
 
-  // Static shell for the client: same tags and static attributes, holes left empty.
-  const shell = (node) => '<' + node.tag + node.attrs.filter((a) => !a.hole).map((a) => (a.value === '' ? ' ' + a.name : ` ${a.name}="${esc(a.value)}"`)).join('') + '>' +
-    (VOID.has(node.tag) ? '' : node.children.map((c) => (c.tag ? shell(c) : c.text ? esc(c.text) : '')).join('') + `</${node.tag}>`);
+  // Static shell for the client: same tags and static attributes, holes empty, if-slots as <template>.
+  const shell = (node) => '<' + node.tag + node.attrs.filter((a) => !a.hole).map(attrStr).join('') + '>' +
+    (VOID.has(node.tag) ? '' : node.children.map((c) => (c.tag ? (c.attrs.some((a) => a.name === 'if' && a.hole) ? PLACEHOLDER : shell(c)) : c.text ? esc(c.text) : '')).join('') + `</${node.tag}>`);
+
   // Specialize once per hole: a walker to its element and a setter for its kind. No per-row dispatch.
-  // Walk by firstElementChild / nextElementSibling: cheaper than the live .children collection.
   const step = (k) => (k === 0 ? (n) => n.firstElementChild : k === 1 ? (n) => n.firstElementChild.nextElementSibling
     : (n) => { let c = n.firstElementChild; for (let j = 0; j < k; j++) c = c.nextElementSibling; return c; });
   const walker = (path) => path.reduce((f, k) => { const s = step(k); return f ? (el) => s(f(el)) : s; }, null) ?? ((el) => el);
-  const setter = (b) => !b.attr ? (n, v) => { n.textContent = v ?? ''; }
+  const setter = (b) => b.kind === 'text' ? (n, v) => { n.textContent = v ?? ''; }
     : b.attr === 'class' ? (n, v) => { n.className = v ?? ''; }
     : (n, v) => { if (v == null || v === false) n.removeAttribute(b.attr); else n.setAttribute(b.attr, v === true ? '' : v); };
-  const walks = bindings.map((b) => walker(b.path)), sets = bindings.map(setter), names = bindings.map((b) => b.name);
   const n = bindings.length;
+  const walks = bindings.map((b) => walker(b.path)), sets = bindings.map((b) => (b.kind === 'text' || b.kind === 'attr' ? setter(b) : null));
+  const names = bindings.map((b) => b.name), kinds = bindings.map((b) => b.kind);
   const evWalks = events.map((e) => walker(e.path)), evKeys = events.map((e) => '$on:' + e.type), evNames = events.map((e) => e.name);
   const tag = (el) => { for (let i = 0; i < events.length; i++) evWalks[i](el)[evKeys[i]] = evNames[i]; };
-  const find = (el) => { const refs = new Array(n); for (let i = 0; i < n; i++) refs[i] = walks[i](el); tag(el); return refs; };
+  const ifs = []; // indices of if-bindings
   const byName = {};
-  bindings.forEach((b, i) => (byName[b.name] ??= []).push(i));
+  bindings.forEach((b, i) => { if (b.kind === 'if') ifs.push(i); (byName[b.name] ??= []).push(i); });
   const ssrParts = parts.map((p) => (typeof p === 'number' ? names[p] : p)), isHole = parts.map((p) => typeof p === 'number');
+  const allNames = new Set(Object.keys(byName));
+  for (const i of ifs) for (const s of bindings[i].sub.names) allNames.add(s);
+  const eventTypes = new Set(events.map((e) => e.type));
+  for (const i of ifs) for (const t of bindings[i].sub.eventTypes) eventTypes.add(t);
   let proto = null;
 
-  return {
-    names: Object.keys(byName),
-    eventTypes: [...new Set(events.map((e) => e.type))],
-    ssr(obj) { let s = ''; for (let i = 0; i < ssrParts.length; i++) s += isHole[i] ? esc(obj[ssrParts[i]]) : ssrParts[i]; return s; },
-    mount(obj) {
-      if (!proto) { const t = document.createElement('template'); t.innerHTML = shell(root); proto = t.content.firstChild; }
-      const el = proto.cloneNode(true), refs = find(el);
-      for (let i = 0; i < n; i++) sets[i](refs[i], obj[names[i]]);
+  // An if-slot ref: { slot: element in the DOM (the real element or a <template>), sub: sub-refs or null }
+  const ifOn = (refs, i, obj, ctx) => { const m = bindings[i].sub.mount(obj, ctx); refs[i].slot.replaceWith(m.el); refs[i] = { slot: m.el, sub: m.refs }; };
+  const ifOff = (refs, i) => { const ph = refs[i].slot.ownerDocument.createElement('template'); refs[i].slot.replaceWith(ph); refs[i] = { slot: ph, sub: null }; };
+
+  const api = {
+    names: [...allNames],
+    eventTypes: [...eventTypes],
+    ssr(obj, ctx) {
+      let s = '';
+      for (let i = 0; i < ssrParts.length; i++) {
+        if (!isHole[i]) { s += ssrParts[i]; continue; }
+        const b = bindings[parts[i]];
+        s += b.kind === 'if' ? (obj[b.name] ? b.sub.ssr(obj, ctx) : PLACEHOLDER) : b.kind === 'each' ? ctx.each(b.name, null) : esc(obj[b.name]);
+      }
+      return s;
+    },
+    mount(obj, ctx) {
+      if (!proto) { const t = document.createElement('template'); t.innerHTML = shell(root); proto = t.content.firstElementChild; }
+      const el = proto.cloneNode(true), refs = new Array(n);
+      for (let i = 0; i < n; i++) refs[i] = walks[i](el);
+      tag(el);
+      for (let i = 0; i < n; i++) {
+        const k = kinds[i];
+        if (k === 'if') { refs[i] = { slot: refs[i], sub: null }; if (obj[names[i]]) ifOn(refs, i, obj, ctx); }
+        else if (k === 'each') ctx.each(names[i], refs[i], false);
+        else sets[i](refs[i], obj[names[i]]);
+      }
       return { el, refs };
     },
-    adopt: find,
-    update(refs, name, v) { const ix = byName[name]; if (ix) for (let j = 0; j < ix.length; j++) sets[ix[j]](refs[ix[j]], v); },
+    adopt(el, obj, ctx) {
+      const refs = new Array(n);
+      for (let i = 0; i < n; i++) refs[i] = walks[i](el);
+      tag(el);
+      for (const i of ifs) { const s = refs[i]; refs[i] = { slot: s, sub: s.tagName === 'TEMPLATE' ? null : bindings[i].sub.adopt(s, obj, ctx) }; }
+      for (let i = 0; i < n; i++) if (kinds[i] === 'each') ctx.each(names[i], refs[i], true);
+      return refs;
+    },
+    update(refs, name, v, obj, ctx) {
+      const ix = byName[name];
+      if (ix) for (let j = 0; j < ix.length; j++) {
+        const i = ix[j];
+        if (kinds[i] === 'if') { if (!v !== !refs[i].sub) (v ? ifOn(refs, i, obj, ctx) : ifOff(refs, i)); }
+        else if (sets[i]) sets[i](refs[i], v);
+      }
+      for (const i of ifs) if (refs[i].sub) bindings[i].sub.update(refs[i].sub, name, v, obj, ctx);
+    },
   };
+  return api;
 }

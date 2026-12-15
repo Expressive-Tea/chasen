@@ -10,35 +10,47 @@ Chasen follows the philosophy of [Green Tea](https://green-tea.expressive-tea.io
 The chasen is the bamboo whisk used to prepare matcha.
 
 ```js
-import { graph, list } from '@expressive-tea/chasen';
+import { graph, page } from '@expressive-tea/chasen';
 
 const g = graph({
-  user:     { value: { name: 'Ana' } },                       // server source
-  greeting: { needs: ['user'], run: (v) => 'Hola, ' + v.user.name },
-  selected: { value: 0, on: 'client' },                       // client state
+  user:     { value: { name: 'Ana' } },                          // server source
+  title:    { needs: ['user'], run: (v) => 'Hola, ' + v.user.name },
+  rows:     { value: [], on: 'client' },                          // client state
+  selected: { value: 0, on: 'client' },
+  open:     { value: false, on: 'client' },
 });
 
-const rows = list(g, document.getElementById('list'), {
-  key: (it) => it.id,
-  needs: ['selected'],                                         // the list is one node in the graph
-  fields: {                                                    // the row's subgraph, checked once
-    label: { value: (it) => it.label },
-    cls:   { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'row danger' : 'row') },
+const app = page(g, document.getElementById('app'), {
+  view: `<main>
+    <h1>{title}</h1>                                   <!-- server node: plain HTML, never bound on the client -->
+    <button on:click={toggle}>details</button>
+    <p if={open}>Selected: <b>{selected}</b></p>
+    <div each={rows}></div>
+  </main>`,
+  actions: { toggle: (e, v) => ({ open: !v.open }) },             // a patch, applied through the graph
+  lists: {
+    rows: {
+      items: 'rows', key: (it) => it.id, needs: ['selected'],     // the row's subgraph, checked once
+      fields: {
+        label: { value: (it) => it.label },
+        cls:   { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'on' : '') },
+      },
+      view: '<div class={cls}><b on:click={pick}>{label}</b></div>', // compiled once
+      actions: { pick: (r) => ({ selected: r.key }) },
+    },
   },
-  view: '<div class={cls}><span>{key}</span><b on:click={pick}>{label}</b></div>',  // compiled once
-  actions: { pick: (r) => ({ selected: r.key }) },             // a patch, applied through the graph
 });
 
-rows.set(items);                                               // or rows.ssr(items) on the server, rows.hydrate(items) on the client
-g.set({ selected: 3 });                                        // only the rows' cls fields rerun
-g.explain('greeting');                                         // why something updated, from the graph
+app.mount();            // or app.ssr() on the server and app.hydrate() on the client
+g.explain('title');     // why something updated, from the graph
 ```
 
 ## Develop
 
 ```sh
 npm install
-npm test               # graph, list and a 3000-step randomized list diff check
+npm test               # graph, list, compiler, page and a 3000-step randomized list diff check
+npm run test:browser   # page() in real Chromium: hydrate and mount
 npm run bench:jfb      # js-framework-benchmark-style ops vs Solid 2, Svelte 5, React 19 (headless Chromium)
 npm run bench:ssr      # SSR + hydration of the same page: chasen, Solid, Svelte, React, Next RSC (build bench/rsc first)
 ```
