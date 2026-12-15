@@ -20,9 +20,10 @@ const g = graph({
   open:     { value: false, on: 'client' },
 });
 
+// {title} depends only on server data: it renders as plain HTML and is never bound on the client.
 const app = page(g, document.getElementById('app'), {
   view: `<main>
-    <h1>{title}</h1>                                   <!-- server node: plain HTML, never bound on the client -->
+    <h1>{title}</h1>
     <button on:click={toggle}>details</button>
     <p if={open}>Selected: <b>{selected}</b></p>
     <div each={rows}></div>
