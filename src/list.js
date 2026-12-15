@@ -60,7 +60,7 @@ export function list(g, parent, { key, needs = [], fields, view, mount, ssr, ado
   const node = `list#${++lists}`;
   if (needs.length) {
     let last = needs.map((n) => g.values[n]);
-    g.add({ [node]: { needs, on: 'client', run: (v) => {
+    g.add({ [node]: { needs, on: 'client', internal: true, run: (v) => {
       const changed = needs.filter((n, i) => !Object.is(v[n], last[i]));
       last = needs.map((n) => v[n]);
       return changed;

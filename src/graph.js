@@ -90,7 +90,7 @@ export function graph(initialDefs, init) {
   // "Why did this update?" answered from the graph, not from a profiler.
   const explain = (n) => (why.get(n)?.length ? `${n} <- (${why.get(n).map(explain).join(', ')})` : n);
   const ordered = () => [...defs.keys()].sort((a, b) => index.get(a) - index.get(b));
-  const clientNodes = () => ordered().filter((n) => where.get(n) === 'client');
+  const clientNodes = () => ordered().filter((n) => where.get(n) === 'client' && !defs.get(n).internal); // internal: list nodes, rebuilt on the client
   const boundary = () => [...new Set(clientNodes().flatMap(needsOf).filter((d) => where.get(d) === 'server'))];
 
   return {

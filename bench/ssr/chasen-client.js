@@ -7,4 +7,5 @@ const g = graph(defs(), values);          // resume: server nodes are never comp
 const L = list(g, document.getElementById('list'), rowsConfig);
 L.hydrate(rows);                           // adopt the server DOM, no re-render
 window.hydrated = performance.now() - s;
+window.hydratedAt = performance.now();
 window.api = { select: (id) => g.set({ selected: id }) };

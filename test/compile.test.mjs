@@ -30,3 +30,4 @@ const L = list(g, null, {
 });
 assert.equal(L.ssr([{ id: 1, label: 'a' }, { id: 2, label: 'b' }]), '<div class="row"><span>1</span><span>a</span></div><div class="row danger"><span>2</span><span>b</span></div>');
 assert.throws(() => list(g, null, { key: (it) => it.id, fields: { label: { value: (it) => it.label } }, view: '<p>{title}</p>' }), /\{title\} is not provided/);
+assert.deepEqual(Object.keys(g.payload()), ['selected']); // the list's internal node is not serialized

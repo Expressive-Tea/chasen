@@ -154,6 +154,37 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## React Server Components (2026-12-15) — `node bench/ssr/run.mjs '{"runs":15}'`
+
+RSC as it ships: **Next.js 16.5.1, App Router, production build** (`bench/rsc`, `npm install && npm run build` there first),
+`force-dynamic` so it renders per request like the others. The article is a Server Component; the list is `'use client'`.
+The SSR runner now serves all five pages over HTTP and loads them by navigation. Two runs, 15 each, agreed.
+
+| | server ms | markup kb | data kb | html gz kb | js kb (gz) | hydrate ms | interactive ms |
+|---|---|---|---|---|---|---|---|
+| **chasen** | 0.56 | 81.2 | **29.1** | **11.3** | **10.3 (4.5)** | **1.3** | **6.9** |
+| Solid 2 | 0.68 | 92.3 | 51.3 | 15.0 | 62.9 (24.9) | 7.6 | 22.4 |
+| Svelte 5 | 0.52 | 81.2 | 51.3 | 11.8 | 65.6 (24.7) | 5.8 | 22.4 |
+| React 19 (SSR + hydrateRoot) | 4.34 | 81.2 | 51.3 | 11.8 | 218.4 (67.8) | 6.5 | 33.0 |
+| **Next 16 RSC** | 4.53 | 81.3 | **65.7** | **15.1** | **448.6 (134)** | – | **36.7** |
+
+- server ms = full HTTP GET wall time on localhost (render + serialize + send). interactive = navigation start → hydrated.
+- data = what the client gets besides markup: inline JSON for ours, RSC flight chunks (`self.__next_f.push`) for Next.
+- All five: server DOM reused, select works after hydration, no console errors.
+
+**Finding: RSC sends the server-only article twice.** All 100 paragraphs are in the HTML *and* in the flight payload
+(checked: every "Paragraph N" appears inside the `__next_f` chunks). The flight carries the rendered Server Component tree so
+the client router can reconcile and navigate. So "server only" in RSC means *no component code on the client*, not *no data on the
+client*: data is larger than plain React SSR (65.7 vs 51.3 kb). Chasen's placement keeps the article out of the payload entirely
+(29.1 kb = rows + one client value).
+
+Caveats:
+- Next's JS (134 kb gz) includes its router, prefetching and RSC client runtime; a bare `react-server-dom-*` setup would ship less
+  JS, but the flight format, and so the duplicated article, is the same. Not measured.
+- Chasen has no client-side navigation; Next's flight exists partly to make navigations without a full reload possible. A fair
+  comparison of navigations is future work.
+- Solid 2 server components (via SolidStart) not measured.
+
 ## Template compiler (2026-12-15) — `src/compile.js`
 
 `list({ view })`: one template, compiled once when the list is created (same moment the row subgraph is checked), yields

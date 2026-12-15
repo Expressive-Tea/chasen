@@ -6,4 +6,5 @@ const s = performance.now();
 hydrate(() => <App data={window.__DATA__} />, document.getElementById('root'));
 flush();
 window.hydrated = performance.now() - s;
+window.hydratedAt = performance.now();
 window.api = { select: (id) => { mod.api.setSelected(id); flush(); } };

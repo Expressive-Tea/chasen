@@ -39,7 +39,7 @@ g.explain('greeting');                                         // why something 
 npm install
 npm test               # graph, list and a 3000-step randomized list diff check
 npm run bench:jfb      # js-framework-benchmark-style ops vs Solid 2, Svelte 5, React 19 (headless Chromium)
-npm run bench:ssr      # SSR + hydration of the same page in all four
+npm run bench:ssr      # SSR + hydration of the same page: chasen, Solid, Svelte, React, Next RSC (build bench/rsc first)
 ```
 
 Benchmarks need Playwright's Chromium (`npx playwright install chromium`).
