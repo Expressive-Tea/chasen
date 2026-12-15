@@ -4,13 +4,15 @@
 import { compile } from './compile.js';
 let lists = 0;
 
-export function list(g, parent, { key, needs = [], fields, view, mount, ssr, adopt, render = {} }) {
-  // One template -> mount / ssr / adopt / render. Holes may name fields or 'key'.
+export function list(g, parent, { key, needs = [], fields, view, actions = {}, mount, ssr, adopt, render = {} }) {
+  // One template -> mount / ssr / adopt / render. Holes may name fields or 'key'; events name actions.
+  let eventTypes = [];
   if (view) {
-    const t = compile(view, new Set(['key', ...Object.keys(fields)]));
-    mount = (r) => { const m = t.mount(r); r.$ = m.refs; return m.el; };
+    const t = compile(view, new Set(['key', ...Object.keys(fields)]), new Set(Object.keys(actions)));
+    eventTypes = t.eventTypes;
+    mount = (r) => { const m = t.mount(r); r.$ = m.refs; m.el.$row = r; return m.el; };
     ssr = (r) => t.ssr(r);
-    adopt = (r, el) => { r.$ = t.adopt(el); };
+    adopt = (r, el) => { r.$ = t.adopt(el); el.$row = r; };
     render = Object.fromEntries(t.names.map((f) => [f, (r, v) => t.update(r.$, f, v)]));
   }
   // Boot checks for the row template: outer needs exist, field needs are provided, no cycles.
@@ -68,7 +70,31 @@ export function list(g, parent, { key, needs = [], fields, view, mount, ssr, ado
     g.on(node, (changed) => { if (changed.length) { const p = plan(changed); for (const row of rows.values()) rerun(row, p); } });
   }
 
-  return {
+  // Actions: (row, event) => patch | void. A patch's keys are row source fields (applied to this row) or graph
+  // sources (one g.set). Both go through the usual checks: a key that is neither throws.
+  const apply = (row, out) => {
+    if (!out) return;
+    const mine = {}, outer = {};
+    let m = 0, o = 0;
+    for (const k in out) { if (fields[k]) { mine[k] = out[k]; m++; } else { outer[k] = out[k]; o++; } }
+    if (o) g.set(outer);
+    if (m && rows.get(row.key) === row) api.patch(row.key, mine);
+  };
+  // One delegated listener per event type on the list's parent: no per-row listeners.
+  const listeners = eventTypes.map((type) => {
+    const prop = '$on:' + type;
+    const fn = (e) => {
+      let name;
+      for (let n = e.target; n && n !== parent; n = n.parentNode) {
+        if (!name && n[prop]) name = n[prop];
+        if (n.$row) { if (name) apply(n.$row, actions[name](n.$row, e)); return; }
+      }
+    };
+    return [type, fn];
+  });
+  if (parent?.addEventListener) for (const [type, fn] of listeners) parent.addEventListener(type, fn);
+
+  const api = {
     get: (k) => rows.get(k),
     // Server: rows as an HTML string.
     ssr: (items) => items.map((it) => ssr(init(it))).join(''),
@@ -145,8 +171,13 @@ export function list(g, parent, { key, needs = [], fields, view, mount, ssr, ado
       }
       keys = nextKeys;
     },
-    dispose() { if (needs.length) g.remove([node]); rows = new Map(); keys = []; },
+    dispose() {
+      if (parent?.removeEventListener) for (const [type, fn] of listeners) parent.removeEventListener(type, fn);
+      if (needs.length) g.remove([node]);
+      rows = new Map(); keys = [];
+    },
   };
+  return api;
 }
 
 // Indices (into a) of a longest strictly increasing subsequence, ignoring -1 (new items).

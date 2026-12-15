@@ -7,7 +7,10 @@ import { readFile } from 'node:fs/promises';
 
 const plugins = [{ name: 'compilers', setup(b) {
   b.onLoad({ filter: /\.svelte$/ }, async (a) => ({ contents: compile(await readFile(a.path, 'utf8'), { filename: a.path, generate: 'client' }).js.code, loader: 'js' }));
-  b.onLoad({ filter: /\.jsx$/ }, async (a) => ({ contents: (await transformAsync(await readFile(a.path, 'utf8'), { filename: a.path, presets: ['babel-preset-solid'] })).code, loader: 'js' }));
+  b.onLoad({ filter: /\.jsx$/ }, async (a) => ({ contents: (await transformAsync(await readFile(a.path, 'utf8'), { filename: a.path, presets: ['babel-preset-solid'] })).code
+    // babel-preset-solid 2.0.0-rc.2 emits el.$$click; the @solidjs/web 2.0.5 runtime reads el._$$click. Rename so Solid's
+    // delegated events work as a matching compiler would emit them (see .specs/results.md).
+    .replace(/\.\$\$(\w+)/g, (_, ev) => '._$$' + ev), loader: 'js' }));
 } }];
 const fws = { chasen: 'chasen.js', solid: 'solid.jsx', svelte: 'svelte.js', react: 'react.js' };
 const opts = JSON.parse(process.argv[2] ?? '{}');

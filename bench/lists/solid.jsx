@@ -16,7 +16,7 @@ function App() {
   };
   return <For each={rows()}>{(item) => {
     const row = typeof item === 'function' ? item() : item;
-    return <div class={selected() === row.id ? 'row danger' : 'row'}><span>{row.id}</span><span>{row.label()}</span></div>;
+    return <div class={selected() === row.id ? 'row danger' : 'row'}><span>{row.id}</span><span onClick={() => setSelected(row.id)}>{row.label()}</span><span class="x" onClick={() => setRows((r) => r.filter((x) => x.id !== row.id))}>x</span></div>;
   }}</For>;
 }
 const op = (name) => (...a) => { api[name](...a); flush(); };

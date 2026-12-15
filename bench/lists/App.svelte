@@ -11,4 +11,4 @@
   export function remove(idx) { rows = rows.toSpliced(idx, 1); }
   export function clear() { rows = []; }
 </script>
-{#each rows as row (row.id)}<div class={selected === row.id ? 'row danger' : 'row'}><span>{row.id}</span><span>{row.label}</span></div>{/each}
+{#each rows as row (row.id)}<div class={selected === row.id ? 'row danger' : 'row'}><span>{row.id}</span><span onclick={() => (selected = row.id)}>{row.label}</span><span class="x" onclick={() => (rows = rows.filter((x) => x !== row))}>x</span></div>{/each}

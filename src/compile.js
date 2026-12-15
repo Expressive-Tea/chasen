@@ -3,7 +3,8 @@
 //   mount(obj) -> { el, refs } (client, fresh DOM: clone + bind)
 //   adopt(el)  -> refs (client, hydration: find the bound nodes in server DOM, touch nothing)
 // Holes name what the template needs: {name} as an element's only child, or attr={name}.
-// Unknown names fail at compile time, like a need with no provider.
+// Events name an action: on:click={select}. Unknown holes or actions fail at compile time, like a need with no provider.
+// Events are not rendered in SSR; mount/adopt tag the element (node['$on:click'] = 'select') for delegation.
 //
 // ponytail: a text hole must be the only child of its element (<b>{name}</b>, not "Hi {name}").
 // That keeps server and client DOM shapes identical with no markers; add comment markers if mixed text is needed.
@@ -68,13 +69,15 @@ function parse(src) {
   return root;
 }
 
-export function compile(src, known) {
+export function compile(src, known, actions = new Set()) {
   const root = parse(src);
   const bindings = []; // { path: element-child indices from root, name, attr? }
+  const events = [];   // { path, type, name }
   const parts = [];    // ssr: strings and binding indices
   const walk = (node, path) => {
     let open = '<' + node.tag;
     for (const a of node.attrs) {
+      if (a.hole && a.name.startsWith('on:')) { events.push({ path, type: a.name.slice(3), name: a.hole }); continue; }
       if (a.hole) { parts.push(open + ' ' + a.name + '="'); open = ''; parts.push(bindings.push({ path, name: a.hole, attr: a.name }) - 1); parts.push('"'); }
       else open += a.value === '' ? ' ' + a.name : ` ${a.name}="${esc(a.value)}"`;
     }
@@ -90,6 +93,7 @@ export function compile(src, known) {
   };
   walk(root, []);
   for (const b of bindings) if (!known.has(b.name)) throw new Error(`template: {${b.name}} is not provided (known: ${[...known].join(', ')})`);
+  for (const e of events) if (!actions.has(e.name)) throw new Error(`template: on:${e.type}={${e.name}} names no action (actions: ${[...actions].join(', ') || 'none'})`);
 
   // Static shell for the client: same tags and static attributes, holes left empty.
   const shell = (node) => '<' + node.tag + node.attrs.filter((a) => !a.hole).map((a) => (a.value === '' ? ' ' + a.name : ` ${a.name}="${esc(a.value)}"`)).join('') + '>' +
@@ -104,7 +108,9 @@ export function compile(src, known) {
     : (n, v) => { if (v == null || v === false) n.removeAttribute(b.attr); else n.setAttribute(b.attr, v === true ? '' : v); };
   const walks = bindings.map((b) => walker(b.path)), sets = bindings.map(setter), names = bindings.map((b) => b.name);
   const n = bindings.length;
-  const find = (el) => { const refs = new Array(n); for (let i = 0; i < n; i++) refs[i] = walks[i](el); return refs; };
+  const evWalks = events.map((e) => walker(e.path)), evKeys = events.map((e) => '$on:' + e.type), evNames = events.map((e) => e.name);
+  const tag = (el) => { for (let i = 0; i < events.length; i++) evWalks[i](el)[evKeys[i]] = evNames[i]; };
+  const find = (el) => { const refs = new Array(n); for (let i = 0; i < n; i++) refs[i] = walks[i](el); tag(el); return refs; };
   const byName = {};
   bindings.forEach((b, i) => (byName[b.name] ??= []).push(i));
   const ssrParts = parts.map((p) => (typeof p === 'number' ? names[p] : p)), isHole = parts.map((p) => typeof p === 'number');
@@ -112,6 +118,7 @@ export function compile(src, known) {
 
   return {
     names: Object.keys(byName),
+    eventTypes: [...new Set(events.map((e) => e.type))],
     ssr(obj) { let s = ''; for (let i = 0; i < ssrParts.length; i++) s += isHole[i] ? esc(obj[ssrParts[i]]) : ssrParts[i]; return s; },
     mount(obj) {
       if (!proto) { const t = document.createElement('template'); t.innerHTML = shell(root); proto = t.content.firstChild; }

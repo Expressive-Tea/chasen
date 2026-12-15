@@ -154,6 +154,35 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Events (2026-12-15)
+
+Templates: `on:click={select}` names an **action**; an unknown action is a compile error (same rule as a hole with no field).
+Actions are `(row, event) => patch | void`; a returned patch is applied through the graph: row source fields via the row,
+everything else via one `g.set` (so `set`'s checks apply: unknown or server-only keys throw). Events are not rendered in SSR.
+**Delegation:** one listener per event type on the list's parent; `mount`/`adopt` tag the bound element (`'$on:click'`) and the
+row root (`$row`), the listener walks from the target to the row. No per-row listeners.
+
+Row DOM in the list benchmarks gained a third span (`<span class="x">` to remove), so absolute numbers rose for everyone vs the
+sections above. New jfb ops drive the same changes through a real `click()` on each framework's event system.
+
+| ms (jfb, 15 fresh pages) | create1k | select | clickSelect | remove | clickRemove | create10k | append1k |
+|---|---|---|---|---|---|---|---|
+| **chasen** | 7.5 / 8.2 | 1.5 | **1.5** | 2.7 / 2.8 | **2.7** | 57.0 / 58.2 | 5.8 / 6.1 |
+| Solid 2 | 8.8 / 8.7 | 1.5 | 1.6 | 2.8 / 2.7 | 2.9 | 62.1 / 61.3 | 6.4 |
+| Svelte 5 | 8.5 / 8.6 | 1.5 | 1.6 | 2.7 / 2.8 | 3.0 | 64.8 / 65.7 | 7.1 |
+| React 19 | 9.9 / 10.0 | 0.4* | 1.1* | 2.0* | 1.9* | 295.7 / 305.7 | 7.8 / 8.3 |
+
+Two runs (a / b where they differed). \* React's small ops sit below the frame floor, see the jfb section caveat.
+
+**Solid 2 finding:** with the published packages, Solid 2's delegated events do not fire. `babel-preset-solid` 2.0.0-rc.2 (latest
+2.x on npm, plugin `@dom-expressions/babel-plugin-jsx` 0.50.0-next.44) emits `el.$$click`; the `@solidjs/web` 2.0.5 runtime reads
+`el._$$click`. The benches rename the property in Solid's compiled output so its events work as a matching compiler would emit
+them (delegated). Unpatched, every Solid click op would be a no-op.
+
+SSR page after this change (no events on it): chasen interactive was 7.2 ms in one 15-run batch and 15.5 ms in another; hydrate
+stayed 1.4 ms and every other framework was stable across batches (Svelte 22.3, Solid 22.6, React 33.6, Next 36.2). Likely the HTML
+parser yielding a frame before chasen's (short) script; not investigated further. Even the slow batch is ahead of the rest.
+
 ## React Server Components (2026-12-15) — `node bench/ssr/run.mjs '{"runs":15}'`
 
 RSC as it ships: **Next.js 16.5.1, App Router, production build** (`bench/rsc`, `npm install && npm run build` there first),

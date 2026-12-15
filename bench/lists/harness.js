@@ -10,7 +10,7 @@ export async function run(fw, { runs = 10, warmup = 3 }) {
   };
   for (let r = 0; r < runs + warmup; r++) {
     const c = document.createElement('div'); document.body.append(c);
-    const keep = r >= warmup, rows = c.children, label = (i) => rows[i].lastChild.textContent, id = (i) => rows[i].firstChild.textContent;
+    const keep = r >= warmup, rows = c.children, label = (i) => rows[i].children[1].textContent, id = (i) => rows[i].firstChild.textContent;
     fw.mount(c);
     let d = build(1000);
     time('create1k', keep, () => fw.run(d), () => rows.length !== 1000 ? rows.length : id(0) !== String(d[0].id) && 'id ' + id(0));

@@ -31,3 +31,30 @@ const L = list(g, null, {
 assert.equal(L.ssr([{ id: 1, label: 'a' }, { id: 2, label: 'b' }]), '<div class="row"><span>1</span><span>a</span></div><div class="row danger"><span>2</span><span>b</span></div>');
 assert.throws(() => list(g, null, { key: (it) => it.id, fields: { label: { value: (it) => it.label } }, view: '<p>{title}</p>' }), /\{title\} is not provided/);
 assert.deepEqual(Object.keys(g.payload()), ['selected']); // the list's internal node is not serialized
+
+// Events: on:type={action}. Unknown action is a compile error; events never reach SSR.
+assert.throws(() => compile('<p on:click={go}>{label}</p>', known), /on:click=\{go\} names no action/);
+const te = compile('<p on:click={go}><b on:dblclick={go}>{label}</b></p>', known, new Set(['go']));
+assert.deepEqual(te.eventTypes, ['click', 'dblclick']);
+assert.equal(te.ssr({ label: 'x' }), '<p><b>x</b></p>');
+
+// Delegated dispatch with a minimal fake DOM: one listener on the parent, the action's patch goes through the graph.
+const handlers = {};
+const fakeParent = { addEventListener: (t, f) => { handlers[t] = f; }, removeEventListener: (t) => { delete handlers[t]; } };
+const g2 = graph({ selected: { value: 0, on: 'client' } });
+let seen;
+const L2 = list(g2, fakeParent, {
+  key: (it) => it.id, needs: ['selected'],
+  fields: { label: { value: (it) => it.label } },
+  view: '<div><span on:click={pick}>{label}</span></div>',
+  actions: { pick: (r, e) => { seen = e.type; return { selected: r.key, label: 'picked' }; } },
+});
+assert.equal(typeof handlers.click, 'function');
+const rowEl = { $row: null, parentNode: fakeParent }, span = { 'parentNode': rowEl, '$on:click': 'pick' };
+const row = { key: 9, label: 'a', $: [] };
+rowEl.$row = row;
+handlers.click({ type: 'click', target: span });          // row 9 is not in the list: its field patch is skipped
+assert.equal(g2.values.selected, 9);                     // outer source applied before the row check
+assert.equal(seen, 'click');
+L2.dispose();
+assert.equal(handlers.click, undefined);

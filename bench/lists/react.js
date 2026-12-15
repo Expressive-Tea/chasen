@@ -1,13 +1,16 @@
-import { createElement as h, memo, useState } from 'react';
+import { createElement as h, memo, useState, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 let root, set;
-const Row = memo(({ row, sel }) => h('div', { className: sel ? 'row danger' : 'row' }, h('span', null, row.id), h('span', null, row.label)));
+const Row = memo(({ row, sel, onSelect, onRemove }) => h('div', { className: sel ? 'row danger' : 'row' },
+  h('span', null, row.id), h('span', { onClick: () => onSelect(row.id) }, row.label), h('span', { className: 'x', onClick: () => onRemove(row.id) }, 'x')));
 function App() {
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState(0);
   set = { setRows, setSelected };
-  return rows.map((r) => h(Row, { key: r.id, row: r, sel: selected === r.id }));
+  const onSelect = useCallback((id) => setSelected(id), []);
+  const onRemove = useCallback((id) => setRows((r) => r.filter((x) => x.id !== id)), []);
+  return rows.map((r) => h(Row, { key: r.id, row: r, sel: selected === r.id, onSelect, onRemove }));
 }
 const rowsOp = (fn) => flushSync(() => set.setRows(fn));
 export function mount(c) { root = createRoot(c); flushSync(() => root.render(h(App))); }

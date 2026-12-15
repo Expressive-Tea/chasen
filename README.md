@@ -25,7 +25,8 @@ const rows = list(g, document.getElementById('list'), {
     label: { value: (it) => it.label },
     cls:   { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'row danger' : 'row') },
   },
-  view: '<div class={cls}><span>{key}</span><span>{label}</span></div>',  // compiled once
+  view: '<div class={cls}><span>{key}</span><b on:click={pick}>{label}</b></div>',  // compiled once
+  actions: { pick: (r) => ({ selected: r.key }) },             // a patch, applied through the graph
 });
 
 rows.set(items);                                               // or rows.ssr(items) on the server, rows.hydrate(items) on the client
