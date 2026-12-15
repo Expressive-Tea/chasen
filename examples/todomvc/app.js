@@ -10,16 +10,12 @@ const g = graph({
   filter: { value: fromHash(), on: 'client' },
   visible: { needs: ['todos', 'filter'], run: ({ todos, filter }) => (filter === 'all' ? todos : todos.filter((t) => t.done === (filter === 'completed'))) },
   left: { needs: ['todos'], run: ({ todos }) => todos.filter((t) => !t.done).length },
-  leftWord: { needs: ['left'], run: ({ left }) => (left === 1 ? 'item left' : 'items left') },
   hasTodos: { needs: ['todos'], run: ({ todos }) => todos.length > 0 },
   hasCompleted: { needs: ['todos', 'left'], run: ({ todos, left }) => todos.length > left },
   allDone: { needs: ['todos', 'left'], run: ({ todos, left }) => todos.length > 0 && left === 0 },
-  allSel: { needs: ['filter'], run: ({ filter }) => (filter === 'all' ? 'selected' : '') },
-  activeSel: { needs: ['filter'], run: ({ filter }) => (filter === 'active' ? 'selected' : '') },
-  completedSel: { needs: ['filter'], run: ({ filter }) => (filter === 'completed' ? 'selected' : '') },
 });
 
-const mapTodo = (id, fn) => g.values.todos.map((t) => (t.id === id ? fn(t) : t));
+const mapTodo = (todos, id, fn) => todos.map((t) => (t.id === id ? fn(t) : t));
 
 const app = page(g, document.getElementById('app'), {
   view: `<section class="todoapp">
@@ -33,11 +29,11 @@ const app = page(g, document.getElementById('app'), {
       <ul class="todo-list" each={items}></ul>
     </section>
     <footer class="footer" if={hasTodos}>
-      <span class="todo-count"><strong>{left}</strong> <span>{leftWord}</span></span>
+      <span class="todo-count"><strong>{left}</strong> <span>{left == 1 ? 'item left' : 'items left'}</span></span>
       <ul class="filters">
-        <li><a class={allSel} href="#/">All</a></li>
-        <li><a class={activeSel} href="#/active">Active</a></li>
-        <li><a class={completedSel} href="#/completed">Completed</a></li>
+        <li><a class={filter == 'all' ? 'selected'} href="#/">All</a></li>
+        <li><a class={filter == 'active' ? 'selected'} href="#/active">Active</a></li>
+        <li><a class={filter == 'completed' ? 'selected'} href="#/completed">Completed</a></li>
       </ul>
       <button class="clear-completed" if={hasCompleted} on:click={clear}>Clear completed</button>
     </footer>
@@ -61,9 +57,8 @@ const app = page(g, document.getElementById('app'), {
         title: { value: (t) => t.title },
         done: { value: (t) => t.done },
         editing: { value: () => false },
-        cls: { needs: ['done', 'editing'], run: (r) => [r.done && 'completed', r.editing && 'editing'].filter(Boolean).join(' ') },
       },
-      view: `<li class={cls}>
+      view: `<li class={editing ? 'editing' : done ? 'completed' : ''}>
         <div class="view">
           <input class="toggle" type="checkbox" checked={done} on:change={toggle}>
           <label on:dblclick={edit}>{title}</label>
@@ -72,21 +67,21 @@ const app = page(g, document.getElementById('app'), {
         <input class="edit" value={title} on:keydown={editKey} on:focusout={save}>
       </li>`,
       actions: {
-        toggle: (r) => ({ todos: mapTodo(r.key, (t) => ({ ...t, done: !t.done })) }),
-        destroy: (r) => ({ todos: g.values.todos.filter((t) => t.id !== r.key) }),
-        edit(r) {
+        toggle: (e, { todos }, r) => ({ todos: mapTodo(todos, r.key, (t) => ({ ...t, done: !t.done })) }),
+        destroy: (e, { todos }, r) => ({ todos: todos.filter((t) => t.id !== r.key) }),
+        edit(e, v, r) {
           queueMicrotask(() => { const input = r.el.querySelector('.edit'); input.value = r.title; input.focus(); });
           return { editing: true };
         },
-        editKey(r, e) {
+        editKey(e, v, r) {
           if (e.key === 'Enter') e.target.blur();                       // focusout saves
           if (e.key === 'Escape') { e.target.value = r.title; return { editing: false }; }
         },
-        save(r, e) {
+        save(e, { todos }, r) {
           if (!r.editing) return;
           const title = e.target.value.trim();
-          if (!title) return { todos: g.values.todos.filter((t) => t.id !== r.key) };
-          return { editing: false, todos: mapTodo(r.key, (t) => ({ ...t, title })) };
+          if (!title) return { todos: todos.filter((t) => t.id !== r.key) };
+          return { editing: false, todos: mapTodo(todos, r.key, (t) => ({ ...t, title })) };
         },
       },
     },

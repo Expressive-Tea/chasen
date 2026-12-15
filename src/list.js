@@ -9,8 +9,14 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
   if (items && !g.has(items)) throw new Error(`list: items "${items}" is not a node in the graph`);
   // One template -> mount / ssr / adopt / render. Holes may name fields or 'key'; events name actions.
   let eventTypes = [];
+  const outer = new Set(needs);
   if (view) {
-    const t = compile(view, new Set(['key', ...Object.keys(fields)]), new Set(Object.keys(actions)));
+    const own = (n) => n === 'key' || n in fields;
+    const t = compile(view, { has: (n) => own(n) || outer.has(n) }, new Set(Object.keys(actions)));
+    // A hole that reads the list's outer needs, or an expression, becomes a derived row field: same plan/rerun as any field.
+    fields = { ...fields };
+    for (const [src, e] of t.exprs) fields[src] = { needs: e.deps.filter((d) => d !== 'key'), run: (r, v) => e.fn((n) => (own(n) ? r[n] : v[n])) };
+    for (const n of t.names) if (!own(n) && outer.has(n)) fields[n] = { needs: [n], run: (r, v) => v[n] };
     eventTypes = t.eventTypes;
     mount = (r) => { const m = t.mount(r); r.$ = m.refs; m.el.$row = r; return m.el; };
     ssr = (r) => t.ssr(r);
@@ -18,7 +24,6 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
     render = Object.fromEntries(t.names.map((f) => [f, (r, v) => t.update(r.$, f, v, r)]));
   }
   // Boot checks for the row template: outer needs exist, field needs are provided, no cycles.
-  const outer = new Set(needs);
   for (const n of needs) if (!g.has(n)) throw new Error(`list: needs "${n}" but the graph has no such node`);
   for (const [f, d] of Object.entries(fields))
     for (const n of d.needs ?? []) if (!(n in fields) && !outer.has(n)) throw new Error(`list: field "${f}" needs "${n}" but nothing provides it`);
@@ -27,7 +32,7 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
     if (mark[f] === 2) return;
     if (mark[f] === 1) throw new Error(`list: cycle ${[...path, f].join(' -> ')}`);
     mark[f] = 1; path.push(f);
-    for (const n of fields[f].needs ?? []) if (n in fields) visit(n);
+    for (const n of fields[f].needs ?? []) if (n in fields && n !== f) visit(n); // n === f: a field mirroring an outer need
     mark[f] = 2; path.pop(); order.push(f);
   };
   Object.keys(fields).forEach(visit);
@@ -85,13 +90,13 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
     });
   }
 
-  // Actions: (row, event) => patch | void. A patch's keys are row source fields (applied to this row) or graph
+  // Actions: (event, values, row) => patch | void (same shape as page actions, plus the row). A patch's keys are row source fields (applied to this row) or graph
   // sources (one g.set). Both go through the usual checks: a key that is neither throws.
   const apply = (row, out) => {
     if (!out) return;
     const mine = {}, outer = {};
     let m = 0, o = 0;
-    for (const k in out) { if (fields[k]) { mine[k] = out[k]; m++; } else { outer[k] = out[k]; o++; } }
+    for (const k in out) { if (fields[k] && !fields[k].run) { mine[k] = out[k]; m++; } else { outer[k] = out[k]; o++; } }
     if (o) g.set(outer);
     if (m && rows.get(row.key) === row) api.patch(row.key, mine);
   };
@@ -102,7 +107,7 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
       let name;
       for (let n = e.target; n && n !== parent; n = n.parentNode) {
         if (!name && n[prop]) name = n[prop];
-        if (n.$row) { if (name) apply(n.$row, actions[name](n.$row, e)); return; }
+        if (n.$row) { if (name) apply(n.$row, actions[name](e, g.values, n.$row)); return; }
       }
     };
     return [type, fn];

@@ -154,6 +154,26 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Hole expressions and one action signature (2026-12-15)
+
+Pain points 1 and 2 from TodoMVC.
+- **Actions**: page and row actions are both `(event, values, row?)` and return a patch. Row patches route a key to the row only
+  when it is a row *source* field; anything else goes to `g.set`.
+- **Expressions** in any text/attr/if hole: names, `a.b` paths, string/number/true/false/null literals, `! == != && || ( )`,
+  `c ? a : b` (no `: b` gives null, which omits an attribute). `==`/`!=` are strict. Compiled to closures by a small
+  recursive-descent parser: no `eval`/`new Function`, CSP-safe. Not in `on:`/`each`.
+- **An expression is a derived node named by its source text.** In a page it is added to the graph (`internal`: recomputed on
+  the client, not shipped), so placement, `explain()` and deduplication work as for any node. In a list it becomes a row field
+  (its outer names must be in the list's `needs`). A plain row hole naming an outer need (`{selected}`) mirrors it as a field.
+- **Fixed (pre-existing)**: the payload's boundary ignored internal client nodes, so a list (or now an expression) needing a server
+  node and a client node arrived on the client without the server value. Boundary now counts every client node.
+- TodoMVC: 99 → 94 lines; `leftWord`, `allSel`, `activeSel`, `completedSel` and the row `cls` field are gone; row actions no
+  longer close over `g`.
+
+Measured after (lists bench and jfb, the bench's row template unchanged, no expression): on par with Solid 2 on every op, no
+change from the previous run. Runtime 6.8 kb gz (was ~5.9). **Not benchmarked**: a row template that uses an expression hole
+(one closure call per evaluated name instead of a direct `run`); expected small, unmeasured.
+
 ## TodoMVC example (2026-12-15)
 
 `examples/todomvc/` (99 lines of JS, no build step, official todomvc-app-css). `npm run example` serves it;
@@ -161,7 +181,7 @@ Caveats:
 hash, edit with Enter/Escape/empty-deletes, clear completed, singular count, localStorage persistence, sections hidden when empty).
 App + runtime bundled and minified: **7.2 kb gz**.
 
-What hurt while writing it (candidates for the next iteration, not yet changed):
+What hurt while writing it (1 and 2 addressed in the next section):
 1. **Row and page actions have different signatures**: page `(e, values)`, row `(row, e)`. Row actions reach graph values
    through a closure over `g` (`g.values.todos`). Should be one shape, e.g. `(ctx)` with `{ e, v, row }`.
 2. **No expressions in holes**: the filter links needed three derived nodes (`allSel`, `activeSel`, `completedSel`) for one

@@ -47,7 +47,7 @@ const L2 = list(g2, fakeParent, {
   key: (it) => it.id, needs: ['selected'],
   fields: { label: { value: (it) => it.label } },
   view: '<div><span on:click={pick}>{label}</span></div>',
-  actions: { pick: (r, e) => { seen = e.type; return { selected: r.key, label: 'picked' }; } },
+  actions: { pick: (e, v, r) => { seen = e.type; return { selected: r.key, label: 'picked' }; } },
 });
 assert.equal(typeof handlers.click, 'function');
 const rowEl = { $row: null, parentNode: fakeParent }, span = { 'parentNode': rowEl, '$on:click': 'pick' };

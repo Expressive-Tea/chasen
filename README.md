@@ -32,12 +32,10 @@ const app = page(g, document.getElementById('app'), {
   lists: {
     rows: {
       items: 'rows', key: (it) => it.id, needs: ['selected'],     // the row's subgraph, checked once
-      fields: {
-        label: { value: (it) => it.label },
-        cls:   { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'on' : '') },
-      },
-      view: '<div class={cls}><b on:click={pick}>{label}</b></div>', // compiled once
-      actions: { pick: (r) => ({ selected: r.key }) },
+      fields: { label: { value: (it) => it.label } },
+      // An expression hole is a derived node (here a row field), named by its source text.
+      view: `<div class={selected == key ? 'on'}><b on:click={pick}>{label}</b></div>`,
+      actions: { pick: (e, v, row) => ({ selected: row.key }) },  // same shape as page actions, plus the row
     },
   },
 });

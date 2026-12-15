@@ -9,6 +9,9 @@
 //   on:click={act}    event, names an action (delegated by the caller via node['$on:click'])
 //   if={name}         element rendered only while obj[name] is truthy; a following <x else> sibling renders otherwise
 //   each={list}       element whose children are a list, rendered by ctx.each (also inside if/else branches)
+//   {expr}            any hole (text, attr, if) can be a small expression: names, a.b paths, 'str', numbers,
+//                     true/false/null, ! == != && || ( ) and cond ? a : b (no ": b" gives null). == and != are strict.
+//                     The caller turns each expression into a derived node named by its source text (api.exprs).
 // Unknown holes, actions or lists fail at compile time, like a need with no provider.
 //
 // ponytail: a text hole must be the only child of its element, and an if-element takes a <template> placeholder slot
@@ -41,8 +44,8 @@ function parse(src) {
       const text = src.slice(i, end);
       i = end;
       if (!text.trim()) { if (!text.includes('\n')) out.push({ text: ' ' }); continue; } // indentation is dropped; a plain space between inline tags is content
-      const hole = /^\s*\{([\w$]+)\}\s*$/.exec(text);
-      if (hole) out.push({ hole: hole[1] });
+      const hole = /^\s*\{([^{}]+)\}\s*$/.exec(text);
+      if (hole) out.push({ hole: hole[1].trim() });
       else if (/[{}]/.test(text)) fail('a {hole} must be the only content of its element');
       else out.push({ text });
     }
@@ -58,10 +61,10 @@ function parse(src) {
       ws();
       if (src.startsWith('/>', i)) { i += 2; return node; }
       if (src[i] === '>') { i++; break; }
-      const a = /^([^\s=>/]+)(?:=(?:"([^"]*)"|'([^']*)'|\{([\w$]+)\}))?/.exec(src.slice(i));
+      const a = /^([^\s=>/]+)(?:=(?:"([^"]*)"|'([^']*)'|\{([^{}]+)\}))?/.exec(src.slice(i));
       if (!a) fail('bad attribute');
       i += a[0].length;
-      node.attrs.push(a[4] ? { name: a[1], hole: a[4] } : { name: a[1], value: a[2] ?? a[3] ?? '' });
+      node.attrs.push(a[4] ? { name: a[1], hole: a[4].trim() } : { name: a[1], value: a[2] ?? a[3] ?? '' });
     }
     if (!VOID.has(node.tag)) node.children = children(node.tag);
     if (node.children.some((c) => c.hole) && node.children.length > 1) fail(`<${node.tag}>: a {hole} must be the only child of its element`);
@@ -78,8 +81,61 @@ function parse(src) {
 // known / actions / lists: anything with has(name). Errors list the known names when they are iterable.
 const list = (s) => (s[Symbol.iterator] ? [...s].join(', ') : '');
 export function compile(src, known, actions = new Set(), lists = new Set()) {
-  return build(parse(src), { known, actions, lists }, false);
+  const exprs = new Map();
+  const api = build(parse(src), { known, actions, lists, exprs }, false);
+  api.exprs = exprs; // source text -> { deps, fn(get) }: the caller makes each one a derived node
+  return api;
 }
+
+// Hole expressions, compiled to closures (no eval / new Function: CSP-safe). fn(get) reads names through get.
+const NAME = /^[A-Za-z_$][\w$]*$/;
+const TOKEN = /\s*(?:('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")|(-?\d+(?:\.\d+)?)|([A-Za-z_$][\w$]*(?:\.[\w$]+)*)|(==|!=|&&|\|\||[!?:()]))/y;
+export function expr(src) {
+  const toks = [], s = src.trim();
+  for (let pos = 0, m; pos < s.length; pos = TOKEN.lastIndex) {
+    TOKEN.lastIndex = pos;
+    if (!(m = TOKEN.exec(s))) throw new Error(`template: bad expression {${src}} at ${pos}`);
+    toks.push(m);
+  }
+  let i = 0;
+  const deps = new Set();
+  const peek = (op) => toks[i]?.[4] === op;
+  const take = (op) => (peek(op) ? (i++, true) : false);
+  const need = (op) => { if (!take(op)) throw new Error(`template: expected "${op}" in {${src}}`); };
+  const primary = () => {
+    const t = toks[i++];
+    if (!t) throw new Error(`template: unexpected end of {${src}}`);
+    if (t[1]) { const s = t[1].slice(1, -1).replace(/\\(.)/g, '$1'); return () => s; }
+    if (t[2]) { const n = Number(t[2]); return () => n; }
+    if (t[4] === '(') { const e = ternary(); need(')'); return e; }
+    if (t[3] in LIT) { const v = LIT[t[3]]; return () => v; }
+    if (t[3]) {
+      const [root, ...path] = t[3].split('.');
+      deps.add(root);
+      return path.length ? (get) => path.reduce((o, k) => o?.[k], get(root)) : (get) => get(root);
+    }
+    throw new Error(`template: unexpected "${t[0].trim()}" in {${src}}`);
+  };
+  const unary = () => { if (take('!')) { const a = unary(); return (g) => !a(g); } return primary(); };
+  const eq = () => {
+    const a = unary();
+    if (take('==')) { const b = unary(); return (g) => a(g) === b(g); }
+    if (take('!=')) { const b = unary(); return (g) => a(g) !== b(g); }
+    return a;
+  };
+  const and = () => { let a = eq(); while (take('&&')) { const l = a, r = eq(); a = (g) => l(g) && r(g); } return a; };
+  const or = () => { let a = and(); while (take('||')) { const l = a, r = and(); a = (g) => l(g) || r(g); } return a; };
+  const ternary = () => {
+    const c = or();
+    if (!take('?')) return c;
+    const a = ternary(), b = take(':') ? ternary() : () => null;
+    return (g) => (c(g) ? a(g) : b(g));
+  };
+  const fn = ternary();
+  if (i < toks.length) throw new Error(`template: unexpected "${toks[i][0].trim()}" in {${src}}`);
+  return { deps: [...deps], fn };
+}
+const LIT = { true: true, false: false, null: null };
 
 const PROPS = new Set(['checked', 'value', 'selected', 'indeterminate']); // live state: set the property, not the attribute
 const attrSSR = (name, v) => (v == null || v === false ? '' : v === true ? ' ' + name : ` ${name}="${esc(v)}"`);
@@ -130,10 +186,18 @@ function build(root, opts, nested) {
   if (hasIf(root) && !nested) throw new Error('template: the root element cannot have if={...}; wrap it');
   walk(root, []);
   for (const b of bindings) {
+    if (b.kind !== 'each' && !NAME.test(b.name)) {
+      if (!opts.exprs.has(b.name)) {
+        const e = expr(b.name);
+        for (const d of e.deps) if (!opts.known.has(d)) throw new Error(`template: {${b.name}} reads "${d}", which is not provided${list(opts.known) ? ` (known: ${list(opts.known)})` : ''}`);
+        opts.exprs.set(b.name, e);
+      }
+      continue;
+    }
     if (b.kind === 'each') { if (!opts.lists.has(b.name)) throw new Error(`template: each={${b.name}} names no list (lists: ${list(opts.lists) || 'none'})`); }
     else if (!opts.known.has(b.name)) throw new Error(`template: {${b.name}} is not provided${list(opts.known) ? ` (known: ${list(opts.known)})` : ''}`);
   }
-  for (const e of events) if (!opts.actions.has(e.name)) throw new Error(`template: on:${e.type}={${e.name}} names no action (actions: ${list(opts.actions) || 'none'})`);
+  for (const e of events) if (!NAME.test(e.name) || !opts.actions.has(e.name)) throw new Error(`template: on:${e.type}={${e.name}} names no action (actions: ${list(opts.actions) || 'none'})`);
 
   // Static shell for the client: same tags and static attributes, holes empty, if-slots as <template>.
   const shell = (node) => '<' + node.tag + node.attrs.filter((a) => !a.hole).map(attrStr).join('') + '>' +

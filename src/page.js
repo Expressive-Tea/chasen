@@ -6,6 +6,8 @@ import { list } from './list.js';
 
 export function page(g, root, { view, actions = {}, lists = {} }) {
   const t = compile(view, { has: (n) => g.has(n) }, new Set(Object.keys(actions)), new Set(Object.keys(lists)));
+  // Each hole expression is a derived node named by its source: placed, explained and deduplicated like any node.
+  for (const [src, e] of t.exprs) if (!g.has(src)) g.add({ [src]: { needs: e.deps, internal: true, run: (v) => e.fn((n) => v[n]) } });
   const made = {}; // latest list per name (a list inside an if-branch is re-created each time the branch mounts)
   const ctx = {
     each(name, el, adopting) {

@@ -7,13 +7,17 @@ import { defs, config } from './page-app.js';
 const g = graph(defs());
 const p = page(g, null, config(g));
 const html = p.ssr();
-assert.equal(html, '<main><h1>Hola, Ana</h1><article><p>Uno</p><p>Dos</p></article><p data-else>closed</p><button>toggle</button><button class="rename">rename</button>' +
-  '<div><div class=""><span>a</span><a>x</a></div><div class=""><span>b</span><a>x</a></div></div></main>');
+assert.equal(html, '<main><h1>Hola, Ana</h1><article><p>Uno</p><p>Dos</p></article><p data-else>closed</p><button class="is-closed" title="2">toggle</button><button class="rename">rename</button>' +
+  '<div><div class="" data-sel="0"><span>a</span><a>x</a></div><div class="" data-sel="0"><span>b</span><a>x</a></div></div></main>');
 
 // Placement: the article list needs only server data, so it is a server list; the rows list is client.
 // (lists are created per render; placement is checked in the browser test and via the payload below)
 // The payload carries client state only: no user, title or article.
-assert.deepEqual(Object.keys(g.payload()).sort(), ['count', 'open', 'rows', 'selected', 'tags']);
+// The title expression reads server data (user) and client data (count): it is a client node, so its server input
+// is in the payload as a boundary value. Expression nodes themselves are internal (recomputed, not shipped).
+assert.deepEqual(Object.keys(g.payload()).sort(), ['count', 'open', 'rows', 'selected', 'tags', 'user']);
+assert.equal(g.where("user.name == 'Ana' && count"), 'client');
+assert.deepEqual(g.explain ? Object.keys(g.values).filter((k) => k.includes('?')).sort() : [], ["open ? 'is-open' : 'is-closed'"]);
 
 // if renders its element when the node is truthy.
 g.set({ open: true });
@@ -37,3 +41,20 @@ assert.equal(tb.ssr({ a: false }), '<div><input type="checkbox"></div>');
 assert.equal(tb.ssr({ a: true }), '<div><input type="checkbox" checked></div>');
 assert.throws(() => compile('<div><p each={l}><i></i></p></div>', known, new Set(), new Set(['l'])), /must be empty/);
 assert.throws(() => page(g, null, { view: '<div><button on:click={go}>x</button></div>' }), /names no action/);
+
+// Expressions.
+import { expr } from '../src/compile.js';
+const ev = (s, o) => expr(s).fn((n) => o[n]);
+assert.equal(ev("a == 'x' ? 'yes' : 'no'", { a: 'x' }), 'yes');
+assert.equal(ev("a == 'x' ? 'yes'", { a: 'y' }), null);
+assert.equal(ev('!a && (b || c.d)', { a: 0, b: 0, c: { d: 7 } }), 7);
+assert.equal(ev('a != 1 ? b ? 1 : 2 : 3', { a: 2, b: 0 }), 2);
+assert.equal(ev("'it\\'s'", {}), "it's");
+assert.equal(ev('a == 1', { a: '1' }), false, 'strict equality');
+assert.deepEqual(expr('a.b == c ? d : 1').deps, ['a', 'c', 'd']);
+assert.throws(() => expr('a +'), /bad expression/);
+assert.throws(() => expr('a ? '), /unexpected end/);
+assert.throws(() => page(g, null, { view: "<p>{nope == 1 ? 'x'}</p>" }), /reads "nope"/);
+assert.throws(() => page(g, null, { view: '<div><b on:click={a == 1}>x</b></div>' }), /names no action/);
+// Same expression in two pages: one node.
+page(g, null, { view: "<p class={open ? 'is-open' : 'is-closed'}>x</p>" });

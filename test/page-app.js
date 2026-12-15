@@ -15,7 +15,7 @@ export const config = (g) => ({
     <article each={paras}></article>
     <p if={open}>Rows: <b>{count}</b><span each={tags}></span></p>
     <p else>closed</p>
-    <button on:click={toggle}>toggle</button>
+    <button class={open ? 'is-open' : 'is-closed'} title={user.name == 'Ana' && count} on:click={toggle}>toggle</button>
     <button class="rename" on:click={rename}>rename</button>
     <div each={rows}></div>
   </main>`,
@@ -28,9 +28,9 @@ export const config = (g) => ({
     tags: { items: 'tags', key: (t) => t, fields: { t: { value: (t) => t } }, view: '<i>{t}</i>' },
     rows: {
       items: 'rows', key: (r) => r.id, needs: ['selected'],
-      fields: { label: { value: (r) => r.label }, cls: { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'on' : '') } },
-      view: '<div class={cls}><span on:click={pick}>{label}</span><a on:click={drop}>x</a></div>',
-      actions: { pick: (r) => ({ selected: r.key }), drop: (r) => ({ rows: g.values.rows.filter((x) => x.id !== r.key) }) },
+      fields: { label: { value: (r) => r.label } },
+      view: '<div class={selected == key ? "on" : ""} data-sel={selected}><span on:click={pick}>{label}</span><a on:click={drop}>x</a></div>',
+      actions: { pick: (e, v, r) => ({ selected: r.key }), drop: (e, v, r) => ({ rows: v.rows.filter((x) => x.id !== r.key) }) },
     },
   },
 });

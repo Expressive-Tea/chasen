@@ -89,7 +89,8 @@ export function graph(initialDefs, init) {
   const explain = (n) => (why.get(n)?.length ? `${n} <- (${why.get(n).map(explain).join(', ')})` : n);
   const ordered = () => [...defs.keys()].sort((a, b) => index.get(a) - index.get(b));
   const clientNodes = () => ordered().filter((n) => where.get(n) === 'client' && !defs.get(n).internal); // internal: list nodes, rebuilt on the client
-  const boundary = () => [...new Set(clientNodes().flatMap(needsOf).filter((d) => where.get(d) === 'server'))];
+  // Internal client nodes (lists, hole expressions) are rebuilt on the client but still need their server inputs.
+  const boundary = () => [...new Set(ordered().filter((n) => where.get(n) === 'client').flatMap(needsOf).filter((d) => where.get(d) === 'server'))];
 
   return {
     values, where: (n) => where.get(n), has: (n) => defs.has(n), resumed: !!init, explain, set, add, remove,
