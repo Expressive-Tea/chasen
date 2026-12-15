@@ -54,11 +54,18 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
 
   let rows = new Map(), keys = [];
   const init = (it) => {
-    const row = { key: key(it), el: null };
+    const row = { key: key(it), el: null, item: it };
     for (const f of order) row[f] = fields[f].run ? fields[f].run(row, g.values) : fields[f].value(it);
     return row;
   };
   const make = (it) => { const row = init(it); row.el = mount(row); return row; };
+  const sources = order.filter((f) => !fields[f].run);
+  const refresh = (row, it) => {
+    row.item = it;
+    const changed = [];
+    for (const f of sources) { const v = fields[f].value(it); if (!Object.is(row[f], v)) { row[f] = v; render[f]?.(row, v); changed.push(f); } }
+    if (changed.length) rerun(row, plan(changed));
+  };
 
   // One graph node for the whole list: runs after its outer needs settle, reports which of them changed.
   // Placement is derived like any node: a list that needs only server data stays on the server (no client code runs).
@@ -124,6 +131,11 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
     },
     set(items) {
       const nextKeys = items.map(key);
+      // Same key, new item object: re-read the row's source fields from it (rows are keyed, items are values).
+      if (rows.size) for (let i = 0; i < items.length; i++) {
+        const row = rows.get(nextKeys[i]);
+        if (row && row.item !== items[i]) refresh(row, items[i]);
+      }
       const doc = parent.ownerDocument;
       // Fresh, clear or full replace: no diff, one fragment.
       if (!keys.length || !nextKeys.length || (keys[0] !== nextKeys[0] && nextKeys.every((k) => !rows.has(k)))) {

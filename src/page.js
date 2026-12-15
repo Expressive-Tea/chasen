@@ -6,15 +6,16 @@ import { list } from './list.js';
 
 export function page(g, root, { view, actions = {}, lists = {} }) {
   const t = compile(view, { has: (n) => g.has(n) }, new Set(Object.keys(actions)), new Set(Object.keys(lists)));
-  const made = {};
+  const made = {}; // latest list per name (a list inside an if-branch is re-created each time the branch mounts)
   const ctx = {
     each(name, el, adopting) {
       const cfg = lists[name];
-      const L = (made[name] ??= list(g, el, cfg));
       const items = cfg.items ? g.values[cfg.items] ?? [] : [];
-      if (!el) return L.ssr(items);                                  // server
-      if (g.resumed && L.placement === 'server') return;             // server-only list: its HTML stays as is
+      if (!el) { const L = list(g, null, cfg); const html = L.ssr(items); L.dispose(); return html; } // server
+      const L = (made[name] = list(g, el, cfg));
+      if (g.resumed && L.placement === 'server') { L.dispose(); return; } // server-only list: its HTML stays as is
       adopting ? L.hydrate(items) : L.set(items);
+      return L;                                                      // the handle the branch disposes on unmount
     },
   };
 

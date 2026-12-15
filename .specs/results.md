@@ -154,6 +154,18 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## else, each inside if, live attributes, item refresh (2026-12-15)
+
+- `<x if={c}>…</x> <y else>…</y>`: the pair shares one slot. The server marks the else branch with `data-else` so hydration
+  knows which branch it got even when the condition is a server node absent on the client.
+- `each` inside an if/else branch: the list is created when the branch mounts and **disposed** (graph node + listeners) when it
+  unmounts; the browser test checks the node count stays flat across close/reopen.
+- Attributes: `false`/`null` omit the attribute in SSR (before, `checked={false}` rendered `checked="false"`, which is checked);
+  `checked`, `value`, `selected`, `indeterminate` are set as properties on the client (live state, not the attribute).
+- Lists: same key + a new item object re-reads the row's source fields and reruns its dependents, keeping the row's DOM
+  (needed for immutable updates like `{ ...todo, done: true }`). Cost: one identity check per item on every `set`.
+  Measured after: on par with Solid 2 on every op; `append1k` went from slightly ahead to even (jfb 6.5 vs 6.2, in-page 6.3 vs 6.1).
+
 ## Page templates and conditionals (2026-12-15)
 
 `page(g, root, { view, actions, lists })`: one template for the page whose holes name **graph nodes** (checked against the graph

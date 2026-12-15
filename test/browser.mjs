@@ -33,16 +33,27 @@ for (const mode of ['hydrate', 'mount']) {
     const q = (s) => root.querySelector(s), qa = (s) => [...root.querySelectorAll(s)];
     const out = { reused: q('main') === first, title: q('h1').textContent, paras: qa('article p').map((e) => e.textContent) };
     out.serverListBound = qa('article p').some((e) => e.$row);                       // must be false when hydrating
-    out.closed = q('main > template') !== null && !q('main > p');
+    const lists = () => Object.keys(window.g.values).filter((k) => k.startsWith('list#')).length;
+    out.closed = q('main > p[data-else]')?.textContent === 'closed' && !q('main > p b');
+    out.listsClosed = lists();
     q('button').click();                                                              // page event -> open = true
     out.opened = q('main > p b')?.textContent;
+    out.tags = qa('main > p span i').map((e) => e.textContent);                       // each inside if
+    out.listsOpen = lists();
+    q('button').click(); q('button').click();                                         // close and reopen: the tags list is disposed and re-created
+    out.listsReopened = lists();
     qa('div > div > span')[1].click();                                                // row event -> selected = 2
     out.selected = qa('div > div').map((e) => e.className);
     qa('div > div > a')[0].click();                                                   // row event -> rows without 1
     out.afterDrop = qa('div > div > span').map((e) => e.textContent);
+    out._keep = qa('div > div > span')[0];
     out.countAfterDrop = q('main > p b')?.textContent;                                // derived node inside the if-block
+    q('button.rename').click();                                                       // same keys, new item objects
+    out.renamed = qa('div > div > span').map((e) => e.textContent);
+    out.renamedSameNode = qa('div > div > span')[0] === out._keep;
     q('button').click();                                                              // close again
-    out.closedAgain = q('main > template') !== null && !q('main > p');
+    out.closedAgain = q('main > p[data-else]')?.textContent === 'closed' && !q('main > p b');
+    delete out._keep;
     out.userOnClient = 'user' in window.g.values && window.g.values.user !== undefined;
     return out;
   }, mode);
@@ -54,12 +65,17 @@ for (const mode of ['hydrate', 'mount']) {
     assert.equal(r.serverListBound, false, 'server-placed list is not hydrated');
     assert.equal(r.userOnClient, false, 'server data never reaches the client');
   }
-  assert.equal(r.closed, true, mode + ': if=false renders a placeholder');
+  assert.equal(r.closed, true, mode + ': if=false renders the else branch');
   assert.equal(r.opened, '2', mode + ': if toggles on with its holes bound');
+  assert.deepEqual(r.tags, ['x', 'y'], mode + ': each inside if');
+  assert.equal(r.listsOpen, r.listsClosed + 1, mode + ': opening the branch adds its list node');
+  assert.equal(r.listsReopened, r.listsOpen, mode + ': closing disposes the list node (no leak)');
   assert.deepEqual(r.selected, ['', 'on'], mode + ': row action patched the graph');
   assert.deepEqual(r.afterDrop, ['b'], mode + ': items node drives the list');
   assert.equal(r.countAfterDrop, '1', mode + ': derived node updates inside the if-block');
-  assert.equal(r.closedAgain, true, mode + ': if toggles off');
+  assert.deepEqual(r.renamed, ['B'], mode + ': same key + new item object refreshes the row');
+  assert.equal(r.renamedSameNode, true, mode + ': ...without re-creating its DOM');
+  assert.equal(r.closedAgain, true, mode + ': if toggles off to else');
   await pg.close();
   console.log(mode, 'ok');
 }
