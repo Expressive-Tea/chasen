@@ -1,8 +1,6 @@
 import { graph } from '../../src/graph.js';
 import { list } from '../../src/list.js';
 let g, L, items;
-const tpl = document.createElement('div');
-tpl.append(document.createElement('span'), document.createElement('span'));
 export function mount(c) {
   g = graph({ selected: { value: 0, on: 'client' } });
   L = list(g, c, {
@@ -12,14 +10,7 @@ export function mount(c) {
       label: { value: (it) => it.label },
       cls: { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'row danger' : 'row') },
     },
-    mount: (r) => {
-      const el = tpl.cloneNode(true);
-      el.firstChild.textContent = r.key;
-      (r.b = el.lastChild).textContent = r.label;
-      el.className = r.cls;
-      return el;
-    },
-    render: { label: (r, v) => { r.b.textContent = v; }, cls: (r, v) => { r.el.className = v; } },
+    view: '<div class={cls}><span>{key}</span><span>{label}</span></div>',
   });
   items = [];
 }

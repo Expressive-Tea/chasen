@@ -25,11 +25,10 @@ const rows = list(g, document.getElementById('list'), {
     label: { value: (it) => it.label },
     cls:   { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'row danger' : 'row') },
   },
-  mount:  (r) => { /* build the row element */ },
-  render: { cls: (r, v) => { r.el.className = v; } },
+  view: '<div class={cls}><span>{key}</span><span>{label}</span></div>',  // compiled once
 });
 
-rows.set(items);
+rows.set(items);                                               // or rows.ssr(items) on the server, rows.hydrate(items) on the client
 g.set({ selected: 3 });                                        // only the rows' cls fields rerun
 g.explain('greeting');                                         // why something updated, from the graph
 ```

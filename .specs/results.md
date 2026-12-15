@@ -154,6 +154,28 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Template compiler (2026-12-15) — `src/compile.js`
+
+`list({ view })`: one template, compiled once when the list is created (same moment the row subgraph is checked), yields
+`mount` (clone a static shell + bind), `ssr` (string parts + escaped values) and `adopt` (find bound nodes in server DOM) plus
+per-field `render`. A hole naming something that is not a field or `key` is a compile error, same rule as a need with no provider.
+Runtime compile, no build step, no `new Function` (CSP-safe). Each hole gets a specialized walker (firstElementChild /
+nextElementSibling) and setter at compile time.
+
+Ceiling (deliberate): a text hole must be the only child of its element (`<b>{name}</b>`, not `Hi {name}`), so server and client
+DOM shapes match without hydration markers. No events, conditionals or nested lists in templates yet.
+
+Cost of the compiler vs the hand-written row (same run, then the hand version was removed):
+
+| | jfb create1k | jfb create10k | in-page create10k | hydrate ms | ssr ms |
+|---|---|---|---|---|---|
+| compiled `view` | 7.0 | 47.8 | 35.2 | 1.3 | 0.22 |
+| hand-written | 6.7 | 45.1 | 33.8 | 0.9 | 0.19 |
+| Solid 2 | 7.4 | 49.8 | 36.5 | 8.0 | 0.30 |
+
+Compiled stays ≤ Solid 2 on every op in both runs. First cut walked `.children[k]` and passed a getter closure per row:
+create10k 49.4 (jfb), ssr 0.35; the walker/setter specialization and the escape fast path brought it to the numbers above.
+
 ## Not covered
 
 - Templates: only text holes. No attributes, events, lists/keyed lists, conditionals.

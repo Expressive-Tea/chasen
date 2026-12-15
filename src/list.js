@@ -1,9 +1,18 @@
 // Keyed list with an item scope: the row's subgraph is declared and validated ONCE (like a route's subgraph
 // validated at boot); each row is then a plain instance with no names and no per-row checks.
 // The whole list is one node in the graph that needs the outer nodes the rows read.
+import { compile } from './compile.js';
 let lists = 0;
 
-export function list(g, parent, { key, needs = [], fields, mount, ssr, adopt, render = {} }) {
+export function list(g, parent, { key, needs = [], fields, view, mount, ssr, adopt, render = {} }) {
+  // One template -> mount / ssr / adopt / render. Holes may name fields or 'key'.
+  if (view) {
+    const t = compile(view, new Set(['key', ...Object.keys(fields)]));
+    mount = (r) => { const m = t.mount(r); r.$ = m.refs; return m.el; };
+    ssr = (r) => t.ssr(r);
+    adopt = (r, el) => { r.$ = t.adopt(el); };
+    render = Object.fromEntries(t.names.map((f) => [f, (r, v) => t.update(r.$, f, v)]));
+  }
   // Boot checks for the row template: outer needs exist, field needs are provided, no cycles.
   const outer = new Set(needs);
   for (const n of needs) if (!g.has(n)) throw new Error(`list: needs "${n}" but the graph has no such node`);

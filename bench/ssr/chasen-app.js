@@ -16,9 +16,5 @@ export const rowsConfig = {
     label: { value: (it) => it.label },
     cls: { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'row danger' : 'row') },
   },
-  // ponytail: three hand-written views of one row template (create / server string / adopt); a compiler would emit them from one.
-  mount: (r) => { const el = document.createElement('div'); el.className = r.cls; el.innerHTML = '<span></span><span></span>'; el.firstChild.textContent = r.key; (r.b = el.lastChild).textContent = r.label; return el; },
-  ssr: (r) => `<div class="${r.cls}"><span>${r.key}</span><span>${esc(r.label)}</span></div>`,
-  adopt: (r, el) => { r.b = el.lastChild; },
-  render: { label: (r, v) => { r.b.textContent = v; }, cls: (r, v) => { r.el.className = v; } },
+  view: '<div class={cls}><span>{key}</span><span>{label}</span></div>',
 };
