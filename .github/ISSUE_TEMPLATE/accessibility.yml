@@ -1,0 +1,40 @@
+name: Accessibility
+description: Something built with Chasen is hard or impossible to use with a keyboard, screen reader or other assistive technology
+labels: [accessibility]
+body:
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest graph and template that show it, and the keys or gestures you used. A screen recording helps but is optional.
+      render: js
+  - type: input
+    id: tools
+    attributes:
+      label: Assistive technology, browser and OS
+      placeholder: e.g. VoiceOver on macOS 15, Safari 19
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Critical - blocks a task entirely
+        - High - a task is possible only with a workaround
+        - Medium - confusing or slow, but possible
+        - Low - minor
+    validations:
+      required: true

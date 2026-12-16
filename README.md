@@ -219,7 +219,8 @@ npm run bench:ssr      # SSR + hydration: chasen, Solid, Svelte, React, Next RSC
 ### Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) (pull requests, DCO sign-off, checklist), the
-[Code of Conduct](./CODE_OF_CONDUCT.md) and, for vulnerabilities, [SECURITY.md](./SECURITY.md).
+[Code of Conduct](./CODE_OF_CONDUCT.md), [ACCESSIBILITY.md](./ACCESSIBILITY.md) (what Chasen does for accessibility
+and how to report a problem) and, for vulnerabilities, [SECURITY.md](./SECURITY.md).
 
 ## License
 
