@@ -1,0 +1,7 @@
+# Design questions and syntax proposals don't fit a bug form; keep the blank option available.
+blank_issues_enabled: true
+
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Expressive-Tea/chasen/security/advisories/new
+    about: Report it privately instead. Never in a public issue; see SECURITY.md.

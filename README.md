@@ -216,6 +216,11 @@ npm run bench:ssr      # SSR + hydration: chasen, Solid, Svelte, React, Next RSC
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: `npm ci`, the audit gate,
 `npm test`, then the browser tests in Chromium.
 
+### Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) (pull requests, DCO sign-off, checklist), the
+[Code of Conduct](./CODE_OF_CONDUCT.md) and, for vulnerabilities, [SECURITY.md](./SECURITY.md).
+
 ## License
 
 MIT
