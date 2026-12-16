@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Gate: what ships to users. The runtime has zero dependencies, so this stays green unless one is added.
+      - run: npm audit --omit=dev
+      # Report only: dev tooling (benchmarks, Vite, Playwright).
+      - run: npm audit
+        continue-on-error: true
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
