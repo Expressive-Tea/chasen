@@ -26,21 +26,21 @@ assert.match(page(graph({ ...defs(), open: { value: true, on: 'client' } }), nul
 // Compile-time checks against the graph.
 const known = new Set(['a']);
 assert.throws(() => page(g, null, { view: '<p>{nope}</p>' }), /\{nope\} is not provided/);
-assert.throws(() => page(g, null, { view: '<p each={ghost}></p>' }), /each=\{ghost\} names no list/);
-assert.throws(() => page(g, null, { view: '<p if={open}>x</p>' }), /root element cannot have if/);
+assert.throws(() => page(g, null, { view: '<p @each={ghost}></p>' }), /@each=\{ghost\} names no list/);
+assert.throws(() => page(g, null, { view: '<p @if={open}>x</p>' }), /root element cannot have @if/);
 const ctxs = { each: () => '<li>x</li>' };
-assert.equal(compile('<div><p if={a}><i each={l}></i></p></div>', known, new Set(), new Set(['l'])).ssr({ a: 1 }, ctxs), '<div><p><i><li>x</li></i></p></div>');
+assert.equal(compile('<div><p @if={a}><i @each={l}></i></p></div>', known, new Set(), new Set(['l'])).ssr({ a: 1 }, ctxs), '<div><p><i><li>x</li></i></p></div>');
 // else shares the if's slot; the server marks the else branch so hydration knows which one it got.
-const te = compile('<div><p if={a}>yes</p> <p else>no</p><b>{a}</b></div>', known);
+const te = compile('<div><p @if={a}>yes</p> <p @else>no</p><b>{a}</b></div>', known);
 assert.equal(te.ssr({ a: 1 }), '<div><p>yes</p><b>1</b></div>');
 assert.equal(te.ssr({ a: 0 }), '<div><p data-else>no</p><b>0</b></div>');
-assert.throws(() => compile('<div><p else>no</p></div>', known), /must directly follow/);
+assert.throws(() => compile('<div><p @else>no</p></div>', known), /must directly follow/);
 // Boolean and live attributes: false/null omit the attribute in SSR.
 const tb = compile('<div><input type="checkbox" checked={a}></div>', known);
 assert.equal(tb.ssr({ a: false }), '<div><input type="checkbox"></div>');
 assert.equal(tb.ssr({ a: true }), '<div><input type="checkbox" checked></div>');
-assert.throws(() => compile('<div><p each={l}><i></i></p></div>', known, new Set(), new Set(['l'])), /must be empty/);
-assert.throws(() => page(g, null, { view: '<div><button on:click={go}>x</button></div>' }), /names no action/);
+assert.throws(() => compile('<div><p @each={l}><i></i></p></div>', known, new Set(), new Set(['l'])), /must be empty/);
+assert.throws(() => page(g, null, { view: '<div><button onclick={go}>x</button></div>' }), /names no action/);
 
 // Expressions.
 import { expr } from '../src/compile.js';
@@ -55,9 +55,9 @@ assert.deepEqual(expr('a.b == c ? d : 1').deps, ['a', 'c', 'd']);
 assert.throws(() => expr('a +'), /bad expression/);
 assert.throws(() => expr('a ? '), /unexpected end/);
 assert.throws(() => page(g, null, { view: "<p>{nope == 1 ? 'x'}</p>" }), /reads "nope"/);
-assert.throws(() => page(g, null, { view: '<div><b on:click={a == 1}>x</b></div>' }), /names no action/);
+assert.throws(() => page(g, null, { view: '<div><b onclick={a == 1}>x</b></div>' }), /names no action/);
 // Same expression in two pages: one node.
 page(g, null, { view: "<p class={open ? 'is-open' : 'is-closed'}>x</p>" });
 
-// focus={expr} is client-only behaviour: never an attribute in SSR.
-assert.equal(compile('<div><input focus={a}></div>', known).ssr({ a: true }), '<div><input></div>');
+// @focus={expr} is client-only behaviour: never an attribute in SSR.
+assert.equal(compile('<div><input @focus={a}></div>', known).ssr({ a: true }), '<div><input></div>');

@@ -12,12 +12,12 @@ export const defs = () => ({
 export const config = (g) => ({
   view: `<main>
     <h1>{title}</h1>
-    <article each={paras}></article>
-    <p if={open}>Rows: <b>{count}</b><span each={tags}></span></p>
-    <p else>closed</p>
-    <button class={open ? 'is-open' : 'is-closed'} title={user.name == 'Ana' && count} on:click={toggle}>toggle</button>
-    <button class="rename" on:click={rename}>rename</button>
-    <div each={rows}></div>
+    <article @each={paras}></article>
+    <p @if={open}>Rows: <b>{count}</b><span @each={tags}></span></p>
+    <p @else>closed</p>
+    <button class={open ? 'is-open' : 'is-closed'} title={user.name == 'Ana' && count} onclick={toggle}>toggle</button>
+    <button class="rename" onclick={rename}>rename</button>
+    <div @each={rows}></div>
   </main>`,
   actions: {
     toggle: (v) => ({ open: !v.open }),
@@ -29,7 +29,7 @@ export const config = (g) => ({
     rows: {
       items: 'rows', key: (r) => r.id, needs: ['selected'],
       fields: { label: { value: (r) => r.label } },
-      view: '<div class={selected == key ? "on" : ""} data-sel={selected}><span on:click={pick}>{label}</span><a on:click={drop}>x</a></div>',
+      view: '<div class={selected == key ? "on" : ""} data-sel={selected}><span onclick={pick}>{label}</span><a onclick={drop}>x</a></div>',
       actions: { pick: (v, e, r) => ({ selected: r.key }), drop: (v, e, r) => ({ rows: v.rows.filter((x) => x.id !== r.key) }) },
     },
   },

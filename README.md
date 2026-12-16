@@ -24,9 +24,9 @@ const g = graph({
 const app = page(g, document.getElementById('app'), {
   view: `<main>
     <h1>{title}</h1>
-    <button on:click={toggle}>details</button>
-    <p if={open}>Selected: <b>{selected}</b></p>
-    <div each={rows}></div>
+    <button onclick={toggle}>details</button>
+    <p @if={open}>Selected: <b>{selected}</b></p>
+    <div @each={rows}></div>
   </main>`,
   actions: { toggle: (v) => ({ open: !v.open }) },             // a patch, applied through the graph
   lists: {
@@ -34,7 +34,7 @@ const app = page(g, document.getElementById('app'), {
       items: 'rows', key: (it) => it.id, needs: ['selected'],     // the row's subgraph, checked once
       fields: { label: { value: (it) => it.label } },
       // An expression hole is a derived node (here a row field), named by its source text.
-      view: `<div class={selected == key ? 'on'}><b on:click={pick}>{label}</b></div>`,
+      view: `<div class={selected == key ? 'on'}><b onclick={pick}>{label}</b></div>`,
       actions: { pick: (v, e, row) => ({ selected: row.key }) },  // same shape as page actions, plus the row
     },
   },
@@ -53,32 +53,44 @@ nodes whose needs are read from the destructured parameter, `actions` return a p
 import { component } from '@expressive-tea/chasen';
 
 export const TodoItem = component({
-  props: ['todo', 'todos'],                 // in <TodoItem each={...}>, the first prop receives the item
+  props: ['todo', 'todos'],                 // in <TodoItem @each={...}>, the first prop receives the item
   state: { editing: false },
   derived: { cls: ({ editing, todo }) => (editing ? 'editing' : todo.done ? 'completed' : '') },
   actions: {
     edit: () => ({ editing: true }),
     destroy: ({ todo, todos }) => ({ todos: todos.filter((t) => t.id !== todo.id) }), // writes the wired source
   },
-  view: `<li class={cls}><label on:dblclick={edit}>{todo.title}</label>
-         <button class="destroy" on:click={destroy}></button></li>`,
+  view: `<li class={cls}><label ondblclick={edit}>{todo.title}</label>
+         <button class="destroy" onclick={destroy}></button></li>`,
 });
-// <ul><TodoItem each={visible} todos={todos} /></ul>      a list whose rows are the component
-// <Footer todos={todos} filter={filter} if={todos.length} />   used once: inlined, its nodes are footer.*
+// <ul><TodoItem @each={visible} todos={todos} /></ul>      a list whose rows are the component
+// <Footer todos={todos} filter={filter} @if={todos.length} />   used once: inlined, its nodes are footer.*
 // <Card title={t}><p>{body}</p></Card>                       content goes where Card's view has <slot>
 ```
 
-The same component as an `.html` file, with the Vite plugin (`import chasen from '@expressive-tea/chasen/vite'`):
+The same component as an `.html` file, with the Vite plugin (`import chasen from '@expressive-tea/chasen/vite'`).
+`@` lines declare the data, the `<script>` holds behaviour (function exports are actions), then the markup:
 
 ```html
-<script type="module">
-  export default { props: ['todo', 'todos'], state: { editing: false }, actions: { /* … */ } };
+@props todo, todos
+@state editing = false
+@derive cls = editing ? 'editing' : todo.done ? 'completed'
+
+<script>
+  export const edit = () => ({ editing: true });
+  export const destroy = ({ todo, todos }) => ({ todos: todos.filter((t) => t.id !== todo.id) });
 </script>
 
-<li class={editing ? 'editing' : todo.done ? 'completed' : ''}>…</li>
+<li class={cls}>
+  <label ondblclick={edit}>{todo.title}</label>
+  <button class="destroy" onclick={destroy}></button>
+</li>
 ```
 
-Errors point at the template: `TodoItem.html:9:24: <TodoItem>: {tittle} reads "tittle", which is not a prop, state or derived`.
+The plugin reads all of it without running the script, so the build checks every name, event and child prop:
+`TodoItem.html:29:29: <TodoItem>: {destory} names no action (actions: toggle, destroy, edit, keys, save)`.
+
+Template syntax: `{expr}` holes, `onclick={action}` events, and directives `@if`, `@else`, `@each`, `@key`, `@as`, `@focus`.
 See `examples/todomvc` (strings, no build) and `examples/todomvc-html` (`.html` files, Vite).
 
 ## Develop

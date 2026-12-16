@@ -32,7 +32,8 @@ export function component(def) {
   }
   const d = {};
   for (const [k, f] of Object.entries(derived)) {
-    d[k] = typeof f === 'function' ? { deps: needsOf(f, `<${name}> derived "${k}"`), fn: f } : { deps: f.needs ?? [], fn: f.run };
+    if (typeof f === 'string') { const e = expr(f); d[k] = { deps: e.deps, fn: (o) => e.fn((n) => o[n]) }; } // @derive k = expr
+    else d[k] = typeof f === 'function' ? { deps: needsOf(f, `<${name}> derived "${k}"`), fn: f } : { deps: f.needs ?? [], fn: f.run };
     for (const n of d[k].deps) if (!own.has(n)) throw new Error(`<${name}> derived "${k}" needs "${n}", which is not a prop, state or derived`);
   }
   return { __component: true, expand, name, props, state, derived: d, actions, components, ast: parse(view, { file: file ?? `<${name}>`, text: view }) };
@@ -72,7 +73,7 @@ const pageScope = (s, out) => {
   ...s,
   instance: (C, tag) => {
     const as = asOf(tag), prefix = s.prefix + as + '.';
-    if (out.used.has(prefix)) fail(tag, `two <${tag.raw}> are both named "${as}"; give one as="..."`);
+    if (out.used.has(prefix)) fail(tag, `two <${tag.raw}> are both named "${as}"; give one @as="..."`);
     out.used.add(prefix);
     const { wires, cond, slot } = attrsOf(C, tag, scope, out);
     for (const p of C.props) if (!(p in wires)) fail(tag, `<${tag.raw}> needs prop "${p}"`);
@@ -105,7 +106,7 @@ function walk(node, scope, out) {
     if (!C) fail(c, `<${c.raw}> is not a known component here (components: ${Object.keys(scope.comps).join(', ') || 'none'})`);
     const each = c.attrs.find((a) => a.name === 'each' && a.hole);
     if (!each) { children.push(scope.instance(C, c)); continue; }
-    if (node.children.some((k) => k !== c && (k.tag || k.hole || k.text?.trim()))) fail(c, `<${c.raw} each> must be the only child of <${node.tag}>: the list owns it`);
+    if (node.children.some((k) => k !== c && (k.tag || k.hole || k.text?.trim()))) fail(c, `<${c.raw} @each> must be the only child of <${node.tag}>: the list owns it`);
     rows = scope.rows(C, c, each);
   }
   if (rows) { attrs.push({ name: 'each', hole: rows }); children = []; }
@@ -183,7 +184,7 @@ function instantiate(C, prefix, wires, slot, out) {
     prefix, comps: C.components, slot,
     rename: (s, loc) => renameExpr(s, (p) => resolve(p, loc, s)),
     action: (n, loc) => (n in C.actions ? prefix + n : fail(loc, `<${C.name}>: {${n}} names no action (actions: ${Object.keys(C.actions).join(', ') || 'none'})`)),
-    list: (n, loc) => fail(loc, `<${C.name}>: each={${n}} goes on a component tag, e.g. <Item each={${n}}>`),
+    list: (n, loc) => fail(loc, `<${C.name}>: @each={${n}} goes on a component tag, e.g. <Item @each={${n}}>`),
   }, out);
   const el = walk(C.ast, scope, out);
   checkSlot(C, C.ast, scope, slot);
@@ -194,16 +195,16 @@ function instantiate(C, prefix, wires, slot, out) {
 // Inside the row everything is a row field: the item, state, derived, and nested components' (prefixed) nodes.
 function rowList(C, tag, each, scope, out) {
   const [itemProp] = C.props;
-  if (!itemProp) fail(tag, `<${tag.raw} each>: the component needs a first prop to receive the item`);
+  if (!itemProp) fail(tag, `<${tag.raw} @each>: the component needs a first prop to receive the item`);
   const id = `${scope.prefix}each${++out.n}`;
   const itemsSrc = scope.rename(each.hole, each);
   const items = wire(itemsSrc, itemsSrc, out);
   const keyField = tag.attrs.find((a) => a.name === 'key' && !a.hole)?.value ?? 'id';
-  if (tag.children.some((k) => k.tag || k.hole || k.text?.trim())) fail(tag, `<${tag.raw} each>: slot content for list rows is not supported yet`);
+  if (tag.children.some((k) => k.tag || k.hole || k.text?.trim())) fail(tag, `<${tag.raw} @each>: slot content for list rows is not supported yet`);
   const row = { fields: {}, actions: {}, needs: new Set(), item: itemProp };
   row.has = (n) => n === 'key' || n in row.fields || row.needs.has(n);
   const { wires } = attrsOf(C, tag, scope, out, ['each', 'key']);
-  if (itemProp in wires) fail(tag, `<${tag.raw} each>: "${itemProp}" receives the item; don't pass it`);
+  if (itemProp in wires) fail(tag, `<${tag.raw} @each>: "${itemProp}" receives the item; don't pass it`);
   for (const [p, src] of Object.entries(wires)) { const n = wire(src, `${id}.${p}`, out); row.needs.add(n); wires[p] = n; }
   wires[itemProp] = ITEM;
   const view = rowInstance(C, '', wires, null, row, tag, out);
@@ -238,7 +239,7 @@ function rowInstance(C, prefix, wires, slot, row, tag, out) {
     rename: (s, loc) => renameExpr(s, (p) => (p === 'key' ? p : resolve(p, loc, s))),
     action: (n, loc) => (n in C.actions ? prefix + n : fail(loc, `<${C.name}>: {${n}} names no action`)),
     list: (n, loc) => fail(loc, `<${C.name}>: lists inside a list row are not supported`),
-    rows: (C2, t) => fail(t, `<${t.raw} each>: lists inside a list row are not supported`),
+    rows: (C2, t) => fail(t, `<${t.raw} @each>: lists inside a list row are not supported`),
     instance: (C2, t) => {
       const as = asOf(t);
       const { wires: w, cond, slot: s2 } = attrsOf(C2, t, scope, out);

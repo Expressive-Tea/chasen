@@ -19,7 +19,7 @@ export const Header = component({
   },
   view: `<header class="header">
     <h1>todos</h1>
-    <input class="new-todo" placeholder="What needs to be done?" autofocus on:keydown={add}>
+    <input class="new-todo" placeholder="What needs to be done?" autofocus onkeydown={add}>
   </header>`,
 });
 
@@ -43,11 +43,11 @@ export const TodoItem = component({
   },
   view: `<li class={editing ? 'editing' : todo.done ? 'completed' : ''}>
     <div class="view">
-      <input class="toggle" type="checkbox" checked={todo.done} on:change={toggle}>
-      <label on:dblclick={edit}>{todo.title}</label>
-      <button class="destroy" on:click={destroy}></button>
+      <input class="toggle" type="checkbox" checked={todo.done} onchange={toggle}>
+      <label ondblclick={edit}>{todo.title}</label>
+      <button class="destroy" onclick={destroy}></button>
     </div>
-    <input class="edit" value={todo.title} focus={editing} on:keydown={keys} on:focusout={save}>
+    <input class="edit" value={todo.title} @focus={editing} onkeydown={keys} onfocusout={save}>
   </li>`,
 });
 
@@ -66,7 +66,7 @@ export const Footer = component({
       <li><a class={filter == 'active' ? 'selected'} href="#/active">Active</a></li>
       <li><a class={filter == 'completed' ? 'selected'} href="#/completed">Completed</a></li>
     </ul>
-    <button class="clear-completed" if={anyDone} on:click={clear}>Clear completed</button>
+    <button class="clear-completed" @if={anyDone} onclick={clear}>Clear completed</button>
   </footer>`,
 });
 
@@ -81,11 +81,11 @@ export const App = component({
   components: { Header, TodoItem, Footer },
   view: `<section class="todoapp">
     <Header todos={todos} />
-    <section class="main" if={todos.length}>
-      <input id="toggle-all" class="toggle-all" type="checkbox" checked={allDone} on:change={toggleAll}>
+    <section class="main" @if={todos.length}>
+      <input id="toggle-all" class="toggle-all" type="checkbox" checked={allDone} onchange={toggleAll}>
       <label for="toggle-all">Mark all as complete</label>
-      <ul class="todo-list"><TodoItem each={visible} todos={todos} /></ul>
+      <ul class="todo-list"><TodoItem @each={visible} todos={todos} /></ul>
     </section>
-    <Footer todos={todos} filter={filter} if={todos.length} />
+    <Footer todos={todos} filter={filter} @if={todos.length} />
   </section>`,
 });

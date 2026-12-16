@@ -1,12 +1,11 @@
-<script type="module">
-export default {
-  props: ['todos', 'filter'],
-  derived: {
-    left: ({ todos }) => todos.filter((t) => !t.done).length,
-    anyDone: ({ todos, left }) => todos.length > left,
-  },
-  actions: { clear: ({ todos }) => ({ todos: todos.filter((t) => !t.done) }) },
-};
+@props todos, filter
+@derive left
+@derive anyDone
+
+<script>
+  export const left = ({ todos }) => todos.filter((t) => !t.done).length;
+  export const anyDone = ({ todos, left }) => todos.length > left;
+  export const clear = ({ todos }) => ({ todos: todos.filter((t) => !t.done) });
 </script>
 
 <footer class="footer">
@@ -16,5 +15,5 @@ export default {
     <li><a class={filter == 'active' ? 'selected'} href="#/active">Active</a></li>
     <li><a class={filter == 'completed' ? 'selected'} href="#/completed">Completed</a></li>
   </ul>
-  <button class="clear-completed" if={anyDone} on:click={clear}>Clear completed</button>
+  <button class="clear-completed" @if={anyDone} onclick={clear}>Clear completed</button>
 </footer>

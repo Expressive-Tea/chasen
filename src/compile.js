@@ -6,11 +6,12 @@
 // Template syntax:
 //   {name}            text hole; must be the only content of its element
 //   attr={name}       attribute hole (class sets className; null/false removes the attribute)
-//   focus={expr}      focuses the element when expr becomes truthy (not rendered as an attribute)
-//   on:click={act}    event, names an action (delegated by the caller via node['$on:click'])
-//   if={name}         element rendered only while obj[name] is truthy; a following <x else> sibling renders otherwise
-//   each={list}       element whose children are a list, rendered by ctx.each (also inside if/else branches)
-//   {expr}            any hole (text, attr, if) can be a small expression: names, a.b paths, 'str', numbers,
+//   onclick={act}     event (any onX), names an action (delegated by the caller via node['$on:click'])
+//   @if={name}        element rendered only while obj[name] is truthy; a following <x @else> sibling renders otherwise
+//   @each={list}      element whose children are a list, rendered by ctx.each (also inside if/else branches)
+//   @focus={expr}     focuses the element when expr becomes truthy (not rendered as an attribute)
+//   @key, @as         on component tags (see component.js)
+//   {expr}            any hole (text, attr, @if) can be a small expression: names, a.b paths, 'str', numbers,
 //                     true/false/null, ! == != && || ( ) and cond ? a : b (no ": b" gives null). == and != are strict.
 //                     The caller turns each expression into a derived node named by its source text (api.exprs).
 // Unknown holes, actions or lists fail at compile time, like a need with no provider.
@@ -18,6 +19,8 @@
 // ponytail: a text hole must be the only child of its element, and an if-element takes a <template> placeholder slot
 // when off. Both keep server and client DOM shapes identical with no hydration markers.
 
+const DIRECTIVES = new Set(['if', 'else', 'each', 'key', 'as', 'focus']);
+const OLD = { if: '@if', else: '@else', each: '@each', key: '@key', as: '@as', focus: '@focus' };
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const ENT = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const esc = (v) => {
@@ -54,6 +57,20 @@ export function parse(src, meta = { text: src }) {
     if (closing) fail(`missing </${closing}>`);
     return out;
   };
+  // Template syntax -> internal names: @if @else @each @key @as @focus, and onX={action} for events.
+  const attr = (name, hole, value, at, node) => {
+    const bad = (msg) => { i = at; fail(msg); };
+    if (name[0] === '@') {
+      const d = name.slice(1);
+      if (!DIRECTIVES.has(d)) bad(`unknown directive ${name} (directives: ${[...DIRECTIVES].map((x) => '@' + x).join(' ')})`);
+      if ((d === 'else') !== (hole === undefined && !value)) bad(d === 'else' ? '@else takes no value' : `${name} needs a value`);
+      return hole !== undefined ? { name: d, hole, at, meta } : { name: d, value, at, meta };
+    }
+    if (hole !== undefined && /^on[a-z]/.test(name)) return { name: 'on:' + name.slice(2), hole, at, meta };
+    if (OLD[name] && (hole !== undefined || name === 'else' || /^[A-Z]/.test(node.raw))) bad(`write ${OLD[name]} instead of ${name}`);
+    if (name.startsWith('on:')) bad(`write on${name.slice(3)}={...} instead of ${name}`);
+    return hole !== undefined ? { name, hole, at, meta } : { name, value, at, meta };
+  };
   const element = () => {
     const m = /^<([a-zA-Z][\w-]*)/.exec(src.slice(i));
     if (!m) fail('expected a tag');
@@ -67,11 +84,11 @@ export function parse(src, meta = { text: src }) {
       if (!a) fail('bad attribute');
       const at = i;
       i += a[0].length;
-      node.attrs.push(a[4] ? { name: a[1], hole: a[4].trim(), at, meta } : { name: a[1], value: a[2] ?? a[3] ?? '', at, meta });
+      node.attrs.push(attr(a[1], a[4]?.trim(), a[2] ?? a[3] ?? '', at, node));
     }
     if (!VOID.has(node.tag)) node.children = children(node.tag);
     if (node.children.some((c) => c.hole) && node.children.length > 1) fail(`<${node.tag}>: a {hole} must be the only child of its element`);
-    if (node.attrs.some((a) => a.name === 'each') && node.children.length) fail(`<${node.tag} each>: a list element must be empty in the template`);
+    if (node.attrs.some((a) => a.name === 'each') && node.children.length) fail(`<${node.tag} @each>: a list element must be empty in the template`);
     return node;
   };
   ws();
@@ -190,7 +207,7 @@ function build(root, opts, nested) {
       const c = kids[ci];
       if (c.hole) parts.push(bindings.push({ path, name: c.hole, kind: 'text', loc: c }) - 1);
       else if (c.text) parts.push(esc(c.text));
-      else if (isElse(c)) throw new Error(`template: <${c.tag} else> must directly follow an element with if={...}`);
+      else if (isElse(c)) throw new Error(`template: <${c.tag} else> must directly follow an element with @if={...}`);
       else if (hasIf(c)) {
         const cond = c.attrs.find((a) => a.name === 'if' && a.hole);
         const sub = build({ ...c, attrs: c.attrs.filter((a) => a !== cond) }, opts, true);
@@ -208,13 +225,13 @@ function build(root, opts, nested) {
     }
     parts.push(`</${node.tag}>`);
   };
-  if (hasIf(root) && !nested) throw new Error('template: the root element cannot have if={...}; wrap it');
+  if (hasIf(root) && !nested) throw new Error('template: the root element cannot have @if={...}; wrap it');
   walk(root, []);
   const err = (loc, msg) => new Error(located(loc, 'template: ' + msg));
   const shown = (x) => x.loc?.orig ?? x.name;
   const known = () => (list(opts.known) ? ` (known: ${list(opts.known)})` : '');
   for (const b of bindings) {
-    if (b.kind === 'each') { if (!opts.lists.has(b.name)) throw err(b.loc, `each={${shown(b)}} names no list (lists: ${list(opts.lists) || 'none'})`); continue; }
+    if (b.kind === 'each') { if (!opts.lists.has(b.name)) throw err(b.loc, `@each={${shown(b)}} names no list (lists: ${list(opts.lists) || 'none'})`); continue; }
     if (opts.known.has(b.name)) continue;
     if (NAME.test(b.name)) throw err(b.loc, `{${shown(b)}} is not provided${known()}`);
     if (opts.exprs.has(b.name)) continue;
@@ -223,7 +240,7 @@ function build(root, opts, nested) {
     for (const d of e.deps) if (!opts.known.has(d)) throw err(b.loc, `{${shown(b)}} reads "${d}", which is not provided${known()}`);
     opts.exprs.set(b.name, e);
   }
-  for (const e of events) if (!opts.actions.has(e.name)) throw err(e.loc, `on:${e.type}={${shown(e)}} names no action (actions: ${list(opts.actions) || 'none'})`);
+  for (const e of events) if (!opts.actions.has(e.name)) throw err(e.loc, `on${e.type}={${shown(e)}} names no action (actions: ${list(opts.actions) || 'none'})`);
 
   // Static shell for the client: same tags and static attributes, holes empty, if-slots as <template>.
   const shell = (node) => '<' + node.tag + node.attrs.filter((a) => !a.hole).map(attrStr).join('') + '>' +

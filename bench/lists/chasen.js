@@ -10,7 +10,7 @@ export function mount(c) {
       label: { value: (it) => it.label },
       cls: { needs: ['selected'], run: (r, v) => (v.selected === r.key ? 'row danger' : 'row') },
     },
-    view: '<div class={cls}><span>{key}</span><span on:click={select}>{label}</span><span class="x" on:click={remove}>x</span></div>',
+    view: '<div class={cls}><span>{key}</span><span onclick={select}>{label}</span><span class="x" onclick={remove}>x</span></div>',
     actions: {
       select: (v, e, r) => ({ selected: r.key }),                             // a patch: applied through the graph
       remove: (v, e, r) => { L.set((items = items.filter((i) => i.id !== r.key))); },

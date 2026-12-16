@@ -8,7 +8,7 @@ export const defs = (data) => ({
   selected: { value: 0, on: 'client' },
 });
 export const config = {
-  view: '<div><h1>{title}</h1><article each={paras}></article><div id="list" each={rows}></div></div>',
+  view: '<div><h1>{title}</h1><article @each={paras}></article><div id="list" @each={rows}></div></div>',
   lists: {
     paras: { items: 'article', key: (p) => p, fields: { text: { value: (p) => p } }, view: '<p>{text}</p>' },
     rows: {

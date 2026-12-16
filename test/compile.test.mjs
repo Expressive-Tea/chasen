@@ -32,9 +32,9 @@ assert.equal(L.ssr([{ id: 1, label: 'a' }, { id: 2, label: 'b' }]), '<div class=
 assert.throws(() => list(g, null, { key: (it) => it.id, fields: { label: { value: (it) => it.label } }, view: '<p>{title}</p>' }), /\{title\} is not provided/);
 assert.deepEqual(Object.keys(g.payload()), ['selected']); // the list's internal node is not serialized
 
-// Events: on:type={action}. Unknown action is a compile error; events never reach SSR.
-assert.throws(() => compile('<p on:click={go}>{label}</p>', known), /on:click=\{go\} names no action/);
-const te = compile('<p on:click={go}><b on:dblclick={go}>{label}</b></p>', known, new Set(['go']));
+// Events: ontype={action}. Unknown action is a compile error; events never reach SSR.
+assert.throws(() => compile('<p onclick={go}>{label}</p>', known), /onclick=\{go\} names no action/);
+const te = compile('<p onclick={go}><b ondblclick={go}>{label}</b></p>', known, new Set(['go']));
 assert.deepEqual(te.eventTypes, ['click', 'dblclick']);
 assert.equal(te.ssr({ label: 'x' }), '<p><b>x</b></p>');
 
@@ -46,7 +46,7 @@ let seen;
 const L2 = list(g2, fakeParent, {
   key: (it) => it.id, needs: ['selected'],
   fields: { label: { value: (it) => it.label } },
-  view: '<div><span on:click={pick}>{label}</span></div>',
+  view: '<div><span onclick={pick}>{label}</span></div>',
   actions: { pick: (v, e, r) => { seen = e.type; return { selected: r.key, label: 'picked' }; } },
 });
 assert.equal(typeof handlers.click, 'function');
@@ -58,3 +58,10 @@ assert.equal(g2.values.selected, 9);                     // outer source applied
 assert.equal(seen, 'click');
 L2.dispose();
 assert.equal(handlers.click, undefined);
+
+// One template syntax: @directives and onX events; the old forms say what to write instead.
+assert.throws(() => compile('<div><p if={a}>x</p></div>', new Set(['a'])), /write @if instead of if/);
+assert.throws(() => compile('<div><b on:click={a}>x</b></div>', new Set(['a'])), /write onclick=\{\.\.\.\} instead of on:click/);
+assert.throws(() => compile('<div><p @iff={a}>x</p></div>', new Set(['a'])), /unknown directive @iff/);
+assert.throws(() => compile('<div><p @else={a}>x</p></div>', new Set(['a'])), /@else takes no value/);
+assert.equal(compile('<div><a onclick="x()">y</a></div>', new Set()).ssr({}), '<div><a onclick="x()">y</a></div>', 'a static onclick stays plain HTML');

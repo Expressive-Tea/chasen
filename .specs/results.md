@@ -154,6 +154,24 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## One template syntax and the `@` component format (2026-12-16)
+
+Owner's decisions: events are `onX={action}`; directives are `@if @else @each @key @as @focus`; component files are `.html`
+with `@` declaration lines ("simple and easy to spot"). Design draft: `../.workspace/spec/2026-12-16-at-format.md`.
+- **One syntax everywhere** (string views too). The parser maps it to the compiler's internal names, so the compiler did not
+  change. Old forms (`if=`, `each=`, `on:click=`, bare `else`, `as=`/`key=` on component tags) fail with "write @if instead
+  of if". A static `onclick="..."` stays plain HTML; only a hole `onX={...}` is an event.
+- **`.html` components** (replaces the `export default {}` file format of 2026-12-16, which is gone):
+  `@props a, b` / `@state x = <JSON or 'text'>` / `@derive x = <expression>` / `@derive x` (body: script export `x`, needs
+  from its destructured parameter). Other function exports are actions; `.html` imports are components.
+- **Build-time checks, no script executed**: the plugin reads declarations, export names and destructured parameters from text,
+  builds a stub component (same names, empty bodies) for the file and its imported components, and runs `page()` on it. Every
+  hole name, event, child prop and `@derive` body is checked with file:line:col, and the Vite build fails (or shows the overlay).
+  Verified by breaking TodoItem.html: `TodoItem.html:29:29: <TodoItem>: {destory} names no action`.
+  Not checkable: property paths (`{todo.tittle}`), since the shape of `todo` is unknown without types.
+- `component()` accepts a derived as an expression string (what `@derive x = expr` compiles to).
+- Not measured: list.js and the compiled DOM code are unchanged (only parsing changed), so list benchmarks were not re-run.
+
 ## Slots and components inside list rows (2026-12-16)
 
 - **Slots**: `<Card title={t}><p>{body}</p></Card>` with `<slot>` in Card's view. The content is read in the **caller's** scope

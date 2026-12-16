@@ -8,14 +8,14 @@ const js = (await build({ stdin: { resolveDir: 'test', loader: 'js', contents: `
   const Badge = component({ name: 'Badge', props: ['label', 'hot'], state: { n: 0 },
     derived: { text: ({ label, n }) => label + ':' + n },
     actions: { bump: ({ n }) => ({ n: n + 1 }) },
-    view: '<b class={hot ? "hot"} on:click={bump}>{text}</b>' });
+    view: '<b class={hot ? "hot"} onclick={bump}>{text}</b>' });
   const Line = component({ name: 'Line', props: ['it', 'sel', 'items'], components: { Badge },
     actions: { pick: ({ it }) => ({ sel: it.id }), rename: ({ it, items }) => ({ items: items.map((x) => (x.id === it.id ? { ...x, label: x.label + '!' } : x)) }) },
-    view: '<li><Badge label={it.label} hot={sel == it.id} /><i on:click={pick}>pick</i><u on:click={rename}>rename</u></li>' });
+    view: '<li><Badge label={it.label} hot={sel == it.id} /><i onclick={pick}>pick</i><u onclick={rename}>rename</u></li>' });
   const Card = component({ name: 'Card', props: ['title'], view: '<section><h2>{title}</h2><slot></slot></section>' });
   const g = graph({ items: { value: [{ id: 1, label: 'a' }, { id: 2, label: 'b' }], on: 'client' }, sel: { value: 0, on: 'client' } });
   page(g, document.getElementById('root'), { components: { Card, Line },
-    view: '<div><Card title="Rows"><ul><Line each={items} sel={sel} items={items} /></ul></Card></div>' }).mount();
+    view: '<div><Card title="Rows"><ul><Line @each={items} sel={sel} items={items} /></ul></Card></div>' }).mount();
   window.g = g;` }, bundle: true, write: false, format: 'iife', logLevel: 'error' })).outputFiles[0].text;
 
 const browser = await chromium.launch();
