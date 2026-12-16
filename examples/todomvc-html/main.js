@@ -14,3 +14,4 @@ page(g, document.getElementById('app'), App).mount();
 g.on('todos', (todos) => localStorage.setItem(KEY, JSON.stringify(todos)));
 addEventListener('hashchange', () => g.set({ filter: fromHash() }));
 window.chasen = { g };
+if (location.search.includes('inspect')) import('@expressive-tea/chasen/viz').then(({ inspect }) => inspect(g));

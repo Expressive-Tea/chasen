@@ -10,7 +10,8 @@
   },
   "exports": {
     ".": "./src/index.js",
-    "./vite": "./src/vite.js"
+    "./vite": "./src/vite.js",
+    "./viz": "./src/viz.js"
   },
   "files": [
     "src"

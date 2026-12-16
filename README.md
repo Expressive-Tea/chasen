@@ -44,6 +44,14 @@ app.mount();            // or app.ssr() on the server and app.hydrate() on the c
 g.explain('title');     // why something updated, from the graph
 ```
 
+### See the graph
+
+```js
+import { inspect, toMermaid, toDOT } from '@expressive-tea/chasen/viz'; // dev tooling, not part of the runtime
+inspect(g);                  // floating panel: server/client nodes, the boundary, and what each click touched and why
+toMermaid(g.view());         // or toDOT(g.view()) for docs and reviews
+```
+
 ### Components
 
 A familiar shape over the same graph: `props` are wires to nodes, `state` is client sources, `derived` are derived
@@ -101,6 +109,7 @@ npm test               # graph, list, compiler, page and a 3000-step randomized 
 npm run test:browser   # page() in real Chromium (hydrate, mount) and the full TodoMVC spec
 npm run example        # http://localhost:5173/examples/todomvc/ (no build step)
 npm run build:example  # examples/todomvc-html with Vite (.html components)
+# add ?inspect to either example's URL for the live graph inspector
 npm run bench:jfb      # js-framework-benchmark-style ops vs Solid 2, Svelte 5, React 19 (headless Chromium)
 npm run bench:ssr      # SSR + hydration of the same page: chasen, Solid, Svelte, React, Next RSC (build bench/rsc first)
 ```

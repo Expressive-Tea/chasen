@@ -154,6 +154,20 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Graph inspector (2026-12-16)
+
+Follows Green Tea's `graph-viz.ts` (the graph as data, then projections), with Chasen's extra: placement.
+- `g.view()`: `{ nodes: [{ name, kind: 'source'|'derived', where, needs, internal }], boundary }`; `g.watch(fn)`: called with
+  every `set`'s changed nodes. Runtime cost: +66 bytes gz.
+- `src/viz.js` (`@expressive-tea/chasen/viz`, dev tooling, 2.1 kb gz, not imported by the runtime): `toMermaid`, `toDOT`
+  (server/client colours, boundary outlined, internal nodes dashed) and `inspect(g)`, a zero-dependency SVG panel (columns by
+  depth) that lights up the nodes each update touched and prints `explain()` for the last ones; clicking a node shows value and
+  why. No Cytoscape/CDN, unlike Green Tea's HTML export.
+- Both TodoMVC examples load it with `?inspect` (dynamic import, so it is a separate chunk); the e2e test checks it draws and
+  explains an update.
+- Not done: merging with a Green Tea graph into one diagram (the view shapes are close: name/kind/needs; Green Tea adds origin and
+  provides), a server/client screenshot for the site (TodoMVC is client-only).
+
 ## One template syntax and the `@` component format (2026-12-16)
 
 Owner's decisions: events are `onX={action}`; directives are `@if @else @each @key @as @focus`; component files are `.html`

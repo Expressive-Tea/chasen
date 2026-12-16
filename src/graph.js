@@ -9,6 +9,7 @@ export function graph(initialDefs, init) {
   const defs = new Map(), where = new Map(), index = new Map(), dependents = new Map(), why = new Map(), listeners = new Map();
   const values = { ...(init ?? {}) };
   let next = 0, runs = 0;
+  const watchers = []; // dev tools: called with every set's changed nodes
   const needsOf = (n) => defs.get(n).needs ?? [];
   const compute = (n) => {
     const d = defs.get(n);
@@ -80,7 +81,9 @@ export function graph(initialDefs, init) {
       if (!Object.is(prev, values[n])) { changed.add(n); why.set(n, because); } // equal result => prune downstream
     }
     for (const n of changed) for (const fn of listeners.get(n) ?? []) fn(values[n]);
-    return [...changed];
+    const out = [...changed];
+    for (const w of watchers) w(out);
+    return out;
   }
 
   add(initialDefs, 'boot');
@@ -95,6 +98,12 @@ export function graph(initialDefs, init) {
   return {
     values, where: (n) => where.get(n), has: (n) => defs.has(n), resumed: !!init, explain, set, add, remove,
     get runs() { return runs; },
+    watch: (fn) => watchers.push(fn),
+    // The graph as data (same shape idea as Green Tea's graph view): for diagrams and the inspector.
+    view: () => ({
+      nodes: ordered().map((n) => ({ name: n, kind: defs.get(n).run ? 'derived' : 'source', where: where.get(n), needs: needsOf(n), internal: !!defs.get(n).internal })),
+      boundary: boundary(),
+    }),
     on(n, fn) { const l = listeners.get(n); l ? l.push(fn) : listeners.set(n, [fn]); },
     // What the browser receives: values for client nodes + the server values they read. Nothing else.
     payload: () => Object.fromEntries([...boundary(), ...clientNodes()].map((n) => [n, values[n]])),

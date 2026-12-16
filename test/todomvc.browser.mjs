@@ -68,6 +68,11 @@ assert.deepEqual(await titles(), ['whisk matcha'], 'persisted');
 await p.locator('.todo-list li').first().hover();
 await p.locator('.todo-list li .destroy').first().click();
 assert.equal(await p.locator('.main').count(), 0, 'main hidden again');
+// The graph inspector (?inspect): renders the graph and explains the last update.
+await p.goto('http://localhost:5199' + path + '?inspect');
+await p.locator('.new-todo').fill('graph'); await p.keyboard.press('Enter');
+assert.ok(Number((await p.locator('[data-n]').innerText()).split(' ')[0]) > 5, 'inspector draws the graph');
+assert.match(await p.locator('[data-why]').innerText(), /<- \(.*todos/, 'inspector explains the update');
 assert.deepEqual(errors, []);
 await browser.close();
 server.close();
