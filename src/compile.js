@@ -27,26 +27,27 @@ const esc = (v) => {
 };
 const PLACEHOLDER = '<template></template>';
 
-function parse(src) {
+// meta: { file?, text } kept on every node, so later errors (unknown names, components) can point at file:line:col.
+export function parse(src, meta = { text: src }) {
   let i = 0;
-  const fail = (msg) => { throw new Error(`template: ${msg} at ${i}: ${JSON.stringify(src.slice(Math.max(0, i - 20), i + 20))}`); };
+  const fail = (msg) => { throw new Error(located({ meta, at: i }, `template: ${msg}: ${JSON.stringify(src.slice(Math.max(0, i - 20), i + 20))}`)); };
   const ws = () => { while (/\s/.test(src[i] ?? '')) i++; };
   const children = (closing) => {
     const out = [];
     while (i < src.length) {
       if (src.startsWith('</', i)) {
         const m = /^<\/([a-zA-Z][\w-]*)\s*>/.exec(src.slice(i));
-        if (!m || m[1] !== closing) fail(`expected </${closing}>`);
+        if (!m || m[1].toLowerCase() !== closing) fail(`expected </${closing}>`);
         i += m[0].length;
         return out;
       }
       if (src[i] === '<') { out.push(element()); continue; }
       const end = src.indexOf('<', i) < 0 ? src.length : src.indexOf('<', i);
-      const text = src.slice(i, end);
+      const text = src.slice(i, end), start = i;
       i = end;
       if (!text.trim()) { if (!text.includes('\n')) out.push({ text: ' ' }); continue; } // indentation is dropped; a plain space between inline tags is content
       const hole = /^\s*\{([^{}]+)\}\s*$/.exec(text);
-      if (hole) out.push({ hole: hole[1].trim() });
+      if (hole) out.push({ hole: hole[1].trim(), at: start + text.indexOf('{'), meta });
       else if (/[{}]/.test(text)) fail('a {hole} must be the only content of its element');
       else out.push({ text });
     }
@@ -56,16 +57,17 @@ function parse(src) {
   const element = () => {
     const m = /^<([a-zA-Z][\w-]*)/.exec(src.slice(i));
     if (!m) fail('expected a tag');
+    const node = { tag: m[1].toLowerCase(), raw: m[1], attrs: [], children: [], at: i, meta };
     i += m[0].length;
-    const node = { tag: m[1].toLowerCase(), attrs: [], children: [] };
     for (;;) {
       ws();
       if (src.startsWith('/>', i)) { i += 2; return node; }
       if (src[i] === '>') { i++; break; }
       const a = /^([^\s=>/]+)(?:=(?:"([^"]*)"|'([^']*)'|\{([^{}]+)\}))?/.exec(src.slice(i));
       if (!a) fail('bad attribute');
+      const at = i;
       i += a[0].length;
-      node.attrs.push(a[4] ? { name: a[1], hole: a[4].trim() } : { name: a[1], value: a[2] ?? a[3] ?? '' });
+      node.attrs.push(a[4] ? { name: a[1], hole: a[4].trim(), at, meta } : { name: a[1], value: a[2] ?? a[3] ?? '', at, meta });
     }
     if (!VOID.has(node.tag)) node.children = children(node.tag);
     if (node.children.some((c) => c.hole) && node.children.length > 1) fail(`<${node.tag}>: a {hole} must be the only child of its element`);
@@ -83,7 +85,7 @@ function parse(src) {
 const list = (s) => (s[Symbol.iterator] ? [...s].join(', ') : '');
 export function compile(src, known, actions = new Set(), lists = new Set()) {
   const exprs = new Map();
-  const api = build(parse(src), { known, actions, lists, exprs }, false);
+  const api = build(typeof src === 'string' ? parse(src) : src, { known, actions, lists, exprs }, false);
   api.exprs = exprs; // source text -> { deps, fn(get) }: the caller makes each one a derived node
   return api;
 }
@@ -91,7 +93,8 @@ export function compile(src, known, actions = new Set(), lists = new Set()) {
 // Hole expressions, compiled to closures (no eval / new Function: CSP-safe). fn(get) reads names through get.
 const NAME = /^[A-Za-z_$][\w$]*$/;
 const TOKEN = /\s*(?:('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")|(-?\d+(?:\.\d+)?)|([A-Za-z_$][\w$]*(?:\.[\w$]+)*)|(==|!=|&&|\|\||[!?:()]))/y;
-export function expr(src) {
+// isName(n): is n a node? Then a dotted token resolves to its longest known prefix (cart.total) before property access.
+export function expr(src, isName = () => false) {
   const toks = [], s = src.trim();
   for (let pos = 0, m; pos < s.length; pos = TOKEN.lastIndex) {
     TOKEN.lastIndex = pos;
@@ -111,7 +114,10 @@ export function expr(src) {
     if (t[4] === '(') { const e = ternary(); need(')'); return e; }
     if (t[3] in LIT) { const v = LIT[t[3]]; return () => v; }
     if (t[3]) {
-      const [root, ...path] = t[3].split('.');
+      const segs = t[3].split('.');
+      let k = segs.length;
+      while (k > 1 && !isName(segs.slice(0, k).join('.'))) k--;
+      const root = segs.slice(0, k).join('.'), path = segs.slice(k);
       deps.add(root);
       return path.length ? (get) => path.reduce((o, k) => o?.[k], get(root)) : (get) => get(root);
     }
@@ -138,6 +144,23 @@ export function expr(src) {
 }
 const LIT = { true: true, false: false, null: null };
 
+// Rewrites every name in an expression with resolve(path) (components map their local names to graph names).
+export function renameExpr(src, resolve) {
+  const s = src.trim(), out = [];
+  for (let pos = 0, m; pos < s.length; pos = TOKEN.lastIndex) {
+    TOKEN.lastIndex = pos;
+    if (!(m = TOKEN.exec(s))) throw new Error(`template: bad expression {${src}} at ${pos}`);
+    out.push(m[3] && !(m[3] in LIT) ? resolve(m[3]) : m[0].trim());
+  }
+  return out.join(' ');
+}
+
+export function located(loc, msg) {
+  if (!loc?.meta || loc.at == null) return msg;
+  const before = loc.meta.text.slice(0, loc.at), line = before.split('\n').length, col = loc.at - before.lastIndexOf('\n');
+  return `${loc.meta.file ?? '<view>'}:${line}:${col}: ${msg}`;
+}
+
 const PROPS = new Set(['checked', 'value', 'selected', 'indeterminate']); // live state: set the property, not the attribute
 const attrSSR = (name, v) => (name === 'focus' || v == null || v === false ? '' : v === true ? ' ' + name : ` ${name}="${esc(v)}"`);
 const hasIf = (c) => !!c?.tag && c.attrs.some((a) => a.name === 'if' && a.hole);
@@ -150,21 +173,21 @@ function build(root, opts, nested) {
   const attrStr = (a) => (a.value === '' ? ' ' + a.name : ` ${a.name}="${esc(a.value)}"`);
   const walk = (node, path) => {
     let open = '<' + node.tag;
-    let each = null;
+    let each = null, eachLoc = null;
     for (const a of node.attrs) {
-      if (a.hole && a.name.startsWith('on:')) { events.push({ path, type: a.name.slice(3), name: a.hole }); continue; }
-      if (a.hole && a.name === 'each') { each = a.hole; continue; }
-      if (a.hole) { parts.push(open); open = ''; parts.push(bindings.push({ path, name: a.hole, kind: 'attr', attr: a.name }) - 1); }
+      if (a.hole && a.name.startsWith('on:')) { events.push({ path, type: a.name.slice(3), name: a.hole, loc: a }); continue; }
+      if (a.hole && a.name === 'each') { each = a.hole; eachLoc = a; continue; }
+      if (a.hole) { parts.push(open); open = ''; parts.push(bindings.push({ path, name: a.hole, kind: 'attr', attr: a.name, loc: a }) - 1); }
       else open += attrStr(a);
     }
     parts.push(open + '>');
     if (VOID.has(node.tag)) return;
-    if (each) parts.push(bindings.push({ path, name: each, kind: 'each' }) - 1);
+    if (each) parts.push(bindings.push({ path, name: each, kind: 'each', loc: eachLoc }) - 1);
     let k = 0;
     const kids = node.children;
     for (let ci = 0; ci < kids.length; ci++) {
       const c = kids[ci];
-      if (c.hole) parts.push(bindings.push({ path, name: c.hole, kind: 'text' }) - 1);
+      if (c.hole) parts.push(bindings.push({ path, name: c.hole, kind: 'text', loc: c }) - 1);
       else if (c.text) parts.push(esc(c.text));
       else if (isElse(c)) throw new Error(`template: <${c.tag} else> must directly follow an element with if={...}`);
       else if (hasIf(c)) {
@@ -179,26 +202,27 @@ function build(root, opts, nested) {
           alt = build({ ...e, attrs: [...e.attrs.filter((a) => a.name !== 'else'), { name: 'data-else', value: '' }] }, opts, true);
           ci = j;
         }
-        parts.push(bindings.push({ path: [...path, k++], name: cond.hole, kind: 'if', sub, alt }) - 1);
+        parts.push(bindings.push({ path: [...path, k++], name: cond.hole, kind: 'if', sub, alt, loc: cond }) - 1);
       } else walk(c, [...path, k++]);
     }
     parts.push(`</${node.tag}>`);
   };
   if (hasIf(root) && !nested) throw new Error('template: the root element cannot have if={...}; wrap it');
   walk(root, []);
+  const err = (loc, msg) => new Error(located(loc, 'template: ' + msg));
+  const shown = (x) => x.loc?.orig ?? x.name;
+  const known = () => (list(opts.known) ? ` (known: ${list(opts.known)})` : '');
   for (const b of bindings) {
-    if (b.kind !== 'each' && !NAME.test(b.name)) {
-      if (!opts.exprs.has(b.name)) {
-        const e = expr(b.name);
-        for (const d of e.deps) if (!opts.known.has(d)) throw new Error(`template: {${b.name}} reads "${d}", which is not provided${list(opts.known) ? ` (known: ${list(opts.known)})` : ''}`);
-        opts.exprs.set(b.name, e);
-      }
-      continue;
-    }
-    if (b.kind === 'each') { if (!opts.lists.has(b.name)) throw new Error(`template: each={${b.name}} names no list (lists: ${list(opts.lists) || 'none'})`); }
-    else if (!opts.known.has(b.name)) throw new Error(`template: {${b.name}} is not provided${list(opts.known) ? ` (known: ${list(opts.known)})` : ''}`);
+    if (b.kind === 'each') { if (!opts.lists.has(b.name)) throw err(b.loc, `each={${shown(b)}} names no list (lists: ${list(opts.lists) || 'none'})`); continue; }
+    if (opts.known.has(b.name)) continue;
+    if (NAME.test(b.name)) throw err(b.loc, `{${shown(b)}} is not provided${known()}`);
+    if (opts.exprs.has(b.name)) continue;
+    let e;
+    try { e = expr(b.name, (n) => opts.known.has(n)); } catch (x) { throw err(b.loc, x.message.replace(/^template: /, '')); }
+    for (const d of e.deps) if (!opts.known.has(d)) throw err(b.loc, `{${shown(b)}} reads "${d}", which is not provided${known()}`);
+    opts.exprs.set(b.name, e);
   }
-  for (const e of events) if (!NAME.test(e.name) || !opts.actions.has(e.name)) throw new Error(`template: on:${e.type}={${e.name}} names no action (actions: ${list(opts.actions) || 'none'})`);
+  for (const e of events) if (!opts.actions.has(e.name)) throw err(e.loc, `on:${e.type}={${shown(e)}} names no action (actions: ${list(opts.actions) || 'none'})`);
 
   // Static shell for the client: same tags and static attributes, holes empty, if-slots as <template>.
   const shell = (node) => '<' + node.tag + node.attrs.filter((a) => !a.hole).map(attrStr).join('') + '>' +

@@ -9,7 +9,8 @@
     "node": ">=22.12"
   },
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./vite": "./src/vite.js"
   },
   "files": [
     "src"
@@ -20,8 +21,9 @@
     "bench:lists": "node bench/lists/run.mjs",
     "bench:jfb": "node bench/lists/jfb.mjs",
     "bench:ssr": "node bench/ssr/run.mjs",
-    "test:browser": "node test/browser.mjs && node test/todomvc.browser.mjs",
-    "example": "node examples/serve.mjs"
+    "test:browser": "node test/browser.mjs && node test/todomvc.browser.mjs && npm run -s build:example && node test/todomvc.browser.mjs /examples/todomvc-html/dist/",
+    "example": "node examples/serve.mjs",
+    "build:example": "vite build --config examples/todomvc-html/vite.config.js --logLevel warn"
   },
   "devDependencies": {
     "@babel/core": "^7.29.19",
@@ -33,6 +35,7 @@
     "react-dom": "^19.3.1",
     "solid-js": "^2.0.5",
     "svelte": "^5.61.0",
-    "todomvc-app-css": "^2.4.3"
+    "todomvc-app-css": "^2.4.3",
+    "vite": "^8.4.4"
   }
 }

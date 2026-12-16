@@ -1,0 +1,32 @@
+<script type="module">
+const without = (todos, id) => todos.filter((t) => t.id !== id);
+const update = (todos, id, change) => todos.map((t) => (t.id === id ? { ...t, ...change } : t));
+
+export default {
+  props: ['todo', 'todos'],                  // the first prop receives the list item
+  state: { editing: false },
+  actions: {
+    toggle: ({ todo, todos }) => ({ todos: update(todos, todo.id, { done: !todo.done }) }),
+    destroy: ({ todo, todos }) => ({ todos: without(todos, todo.id) }),
+    edit: () => ({ editing: true }),
+    keys({ todo }, e) {
+      if (e.key === 'Enter') e.target.blur();                    // focusout saves
+      if (e.key === 'Escape') { e.target.value = todo.title; return { editing: false }; }
+    },
+    save({ todo, todos, editing }, e) {
+      if (!editing) return;
+      const title = e.target.value.trim();
+      return { editing: false, todos: title ? update(todos, todo.id, { title }) : without(todos, todo.id) };
+    },
+  },
+};
+</script>
+
+<li class={editing ? 'editing' : todo.done ? 'completed' : ''}>
+  <div class="view">
+    <input class="toggle" type="checkbox" checked={todo.done} on:change={toggle}>
+    <label on:dblclick={edit}>{todo.title}</label>
+    <button class="destroy" on:click={destroy}></button>
+  </div>
+  <input class="edit" value={todo.title} focus={editing} on:keydown={keys} on:focusout={save}>
+</li>

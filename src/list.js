@@ -64,7 +64,7 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
     return row;
   };
   const make = (it) => { const row = init(it); row.el = mount(row); return row; };
-  const sources = order.filter((f) => !fields[f].run);
+  const sources = order.filter((f) => !fields[f].run && !fields[f].state); // state: row-local, kept when the item object changes
   const refresh = (row, it) => {
     row.item = it;
     const changed = [];
@@ -90,7 +90,7 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
     });
   }
 
-  // Actions: (event, values, row) => patch | void (same shape as page actions, plus the row). A patch's keys are row source fields (applied to this row) or graph
+  // Actions: (values, event, row) => patch | void (same shape as page actions, plus the row). A patch's keys are row source fields (applied to this row) or graph
   // sources (one g.set). Both go through the usual checks: a key that is neither throws.
   const apply = (row, out) => {
     if (!out) return;
@@ -107,7 +107,7 @@ export function list(g, parent, { key, items, needs = [], fields, view, actions 
       let name;
       for (let n = e.target; n && n !== parent; n = n.parentNode) {
         if (!name && n[prop]) name = n[prop];
-        if (n.$row) { if (name) apply(n.$row, actions[name](e, g.values, n.$row)); return; }
+        if (n.$row) { if (name) apply(n.$row, actions[name](g.values, e, n.$row)); return; }
       }
     };
     return [type, fn];

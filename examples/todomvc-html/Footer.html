@@ -1,0 +1,20 @@
+<script type="module">
+export default {
+  props: ['todos', 'filter'],
+  derived: {
+    left: ({ todos }) => todos.filter((t) => !t.done).length,
+    anyDone: ({ todos, left }) => todos.length > left,
+  },
+  actions: { clear: ({ todos }) => ({ todos: todos.filter((t) => !t.done) }) },
+};
+</script>
+
+<footer class="footer">
+  <span class="todo-count"><strong>{left}</strong> <span>{left == 1 ? 'item left' : 'items left'}</span></span>
+  <ul class="filters">
+    <li><a class={filter == 'all' ? 'selected'} href="#/">All</a></li>
+    <li><a class={filter == 'active' ? 'selected'} href="#/active">Active</a></li>
+    <li><a class={filter == 'completed' ? 'selected'} href="#/completed">Completed</a></li>
+  </ul>
+  <button class="clear-completed" if={anyDone} on:click={clear}>Clear completed</button>
+</footer>

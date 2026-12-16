@@ -2,10 +2,13 @@
 // Server-placed holes become plain HTML; on a resumed client they are never bound, walked for updates or recomputed.
 // Lists are mounted with each={name}; a list placed on the server (it needs only server data) is left as static HTML.
 import { compile } from './compile.js';
+import { expand } from './component.js';
 import { list } from './list.js';
 
-export function page(g, root, { view, actions = {}, lists = {} }) {
-  const t = compile(view, { has: (n) => g.has(n) }, new Set(Object.keys(actions)), new Set(Object.keys(lists)));
+// cfg: { view, actions, lists, components } or a component (its props are wired to graph nodes of the same name).
+export function page(g, root, cfg) {
+  const { ast, actions, lists } = expand(g, cfg);
+  const t = compile(ast, { has: (n) => g.has(n) }, new Set(Object.keys(actions)), new Set(Object.keys(lists)));
   // Each hole expression is a derived node named by its source: placed, explained and deduplicated like any node.
   for (const [src, e] of t.exprs) if (!g.has(src)) g.add({ [src]: { needs: e.deps, internal: true, run: (v) => e.fn((n) => v[n]) } });
   const made = {}; // latest list per name (a list inside an if-branch is re-created each time the branch mounts)
@@ -29,7 +32,7 @@ export function page(g, root, { view, actions = {}, lists = {} }) {
       if (n.$row) return;                                            // inside a list row: the list handles it
       name ??= n[prop];
     }
-    if (name) { const out = actions[name](e, g.values); if (out) g.set(out); }
+    if (name) { const out = actions[name](g.values, e); if (out) g.set(out); }
   };
   let refs = null;
   const bind = () => {

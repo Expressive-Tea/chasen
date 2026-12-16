@@ -12,8 +12,8 @@ export function mount(c) {
     },
     view: '<div class={cls}><span>{key}</span><span on:click={select}>{label}</span><span class="x" on:click={remove}>x</span></div>',
     actions: {
-      select: (e, v, r) => ({ selected: r.key }),                             // a patch: applied through the graph
-      remove: (e, v, r) => { L.set((items = items.filter((i) => i.id !== r.key))); },
+      select: (v, e, r) => ({ selected: r.key }),                             // a patch: applied through the graph
+      remove: (v, e, r) => { L.set((items = items.filter((i) => i.id !== r.key))); },
     },
   });
   items = [];

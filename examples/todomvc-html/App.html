@@ -1,0 +1,24 @@
+<script type="module">
+import Header from './Header.html';
+import TodoItem from './TodoItem.html';
+import Footer from './Footer.html';
+
+export default {
+  props: ['todos', 'filter'],
+  derived: {
+    visible: ({ todos, filter }) => (filter === 'all' ? todos : todos.filter((t) => t.done === (filter === 'completed'))),
+    allDone: ({ todos }) => todos.length > 0 && todos.every((t) => t.done),
+  },
+  actions: { toggleAll: ({ todos }, e) => ({ todos: todos.map((t) => ({ ...t, done: e.target.checked })) }) },
+};
+</script>
+
+<section class="todoapp">
+  <Header todos={todos} />
+  <section class="main" if={todos.length}>
+    <input id="toggle-all" class="toggle-all" type="checkbox" checked={allDone} on:change={toggleAll}>
+    <label for="toggle-all">Mark all as complete</label>
+    <ul class="todo-list"><TodoItem each={visible} todos={todos} /></ul>
+  </section>
+  <Footer todos={todos} filter={filter} if={todos.length} />
+</section>

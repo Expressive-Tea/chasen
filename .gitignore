@@ -1,3 +1,4 @@
 node_modules/
 bench/ssr/dist/
 coverage/
+examples/todomvc-html/dist/

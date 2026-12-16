@@ -154,6 +154,37 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Components and .html files (2026-12-16)
+
+`component({ props, state, derived, actions, components, view })`, a Vue-like shape over the graph (owner's call: a familiar
+authoring model instead of a new mental map; JSX rejected because arbitrary JS in holes loses the static graph).
+- **Static instance** `<Footer todos={todos} if={todos.length} />`: inlined into the parent template at page creation; its
+  nodes join the graph as `footer.left` etc. (`as="x"` renames; two instances with one name is an error). The parent reads
+  a child's state/derived as `{footer.left}`. One compiled template, no per-component runtime.
+- **Props are wires**: a plain node name is wired directly (an action may write it, which is a `g.set` on that source);
+  an expression wire becomes a derived node `prefix.prop` (read-only).
+- **derived** needs are read from the destructured parameter (`({ todos, filter }) => …`): once, from the source text, never
+  by running it, so the graph stays static. Destructured keys survive minifiers. `{ needs, run }` is the escape hatch.
+- **Row components** `<ul><TodoItem each={visible} todos={todos} /></ul>`: compiled to the item-scope list (first prop =
+  item, `key` attr = item field, default `id`); row `state` is per row and **kept when the item object changes** (fixes
+  TodoMVC pain point 4). Must be the only child of its element.
+- **Actions** everywhere are now `(values, event[, row])`.
+- **Errors point at the template**: every parsed node keeps `{file, text, at}`; unknown names, props and components report
+  `file:line:col`. Component scope is closed: a component can't read a page node it wasn't given.
+- **`.html` single-file components** (`src/vite.js`, export `@expressive-tea/chasen/vite`): `<script type="module">` with
+  `export default {…}` + markup. The markup keeps file line numbers; `.html` imports in the script auto-register as components;
+  page entries (`index.html`) are left to Vite. Template **syntax** errors fail the build; **name** errors fail at page creation
+  (not at build: the script is not evaluated at build time).
+- TodoMVC in two forms, both passing the full e2e test: `examples/todomvc` (strings, no build) and `examples/todomvc-html`
+  (Vite build). Bundles: 11.1 kb gz (strings) and 10.8 kb gz (Vite, minified JS only).
+
+Not done yet: slots/children, lists inside a list row, a component inside a list row, build-time precompilation (the plugin
+still ships the template parser; dropping it would save ~4 kb gz of compile.js), name checks at build time.
+
+Measured after (lists bench, jfb, SSR): on par with Solid 2 on every list op (create1k 8.3 vs 8.6, append1k 6.8 vs 6.3 in jfb).
+**Runtime size went 6.8 → 9.9 kb gz**: `component.js` is ~2.9 kb gz and `page()` imports it even when no component is used
+(the SSR page's JS went 5.9 → 9.6 kb gz; interactive 16.5 ms vs Solid 22.7). Making components tree-shakable is open.
+
 ## focus={expr} (2026-12-15)
 
 Pain point 3 from TodoMVC, solved declaratively instead of with element refs: `focus={expr}` focuses the element when the

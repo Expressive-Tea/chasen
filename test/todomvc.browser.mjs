@@ -8,7 +8,8 @@ const browser = await chromium.launch();
 const p = await browser.newPage();
 const errors = [];
 p.on('pageerror', (e) => errors.push(String(e)));
-await p.goto('http://localhost:5199/examples/todomvc/');
+const path = process.argv[2] ?? '/examples/todomvc/';
+await p.goto('http://localhost:5199' + path);
 const titles = () => p.locator('.todo-list li label').allTextContents();
 const count = () => p.locator('.todo-count').innerText();
 // hashchange is async: retry an assertion briefly before failing.
@@ -70,4 +71,4 @@ assert.equal(await p.locator('.main').count(), 0, 'main hidden again');
 assert.deepEqual(errors, []);
 await browser.close();
 server.close();
-console.log('todomvc ok');
+console.log('todomvc ok', path);
