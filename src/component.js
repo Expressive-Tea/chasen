@@ -35,7 +35,7 @@ export function component(def) {
     d[k] = typeof f === 'function' ? { deps: needsOf(f, `<${name}> derived "${k}"`), fn: f } : { deps: f.needs ?? [], fn: f.run };
     for (const n of d[k].deps) if (!own.has(n)) throw new Error(`<${name}> derived "${k}" needs "${n}", which is not a prop, state or derived`);
   }
-  return { __component: true, name, props, state, derived: d, actions, components, ast: parse(view, { file: file ?? `<${name}>`, text: view }) };
+  return { __component: true, expand, name, props, state, derived: d, actions, components, ast: parse(view, { file: file ?? `<${name}>`, text: view }) };
 }
 
 const lower = (s) => s[0].toLowerCase() + s.slice(1);

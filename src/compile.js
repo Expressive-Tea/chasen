@@ -172,6 +172,7 @@ function build(root, opts, nested) {
   const parts = [];    // ssr: strings and binding indices
   const attrStr = (a) => (a.value === '' ? ' ' + a.name : ` ${a.name}="${esc(a.value)}"`);
   const walk = (node, path) => {
+    if (/^[A-Z]/.test(node.raw ?? '')) throw new Error(located(node, `template: <${node.raw}> is not a known component (pass it in components)`));
     let open = '<' + node.tag;
     let each = null, eachLoc = null;
     for (const a of node.attrs) {

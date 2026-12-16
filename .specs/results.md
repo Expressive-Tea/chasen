@@ -154,6 +154,16 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Components cost only when used (2026-12-16)
+
+`page()` no longer imports `component.js`; each component carries its expander (`C.expand`), so a page without components
+tree-shakes it. A capitalized tag that reaches the compiler is reported as an unknown component.
+- graph + page, no components: **7.4 kb gz** (was 9.4). Full index (with components): 10.0 kb gz.
+- SSR page JS: **7.6 kb gz** (was 9.6); interactive 15.7 ms vs Solid 22.9 (10 runs).
+- Precompiling templates in the Vite plugin is **not worth it for size**: measured, `parse()` is ~1.0 kb gz; the rest of
+  compile.js (~3 kb, DOM walkers and setters built from the template) is needed at runtime either way. (An earlier note here
+  said ~4 kb; that was the whole compile.js, not the parser.) Revisit if parse time at startup ever shows up in a profile.
+
 ## Components and .html files (2026-12-16)
 
 `component({ props, state, derived, actions, components, view })`, a Vue-like shape over the graph (owner's call: a familiar
@@ -178,8 +188,7 @@ authoring model instead of a new mental map; JSX rejected because arbitrary JS i
 - TodoMVC in two forms, both passing the full e2e test: `examples/todomvc` (strings, no build) and `examples/todomvc-html`
   (Vite build). Bundles: 11.1 kb gz (strings) and 10.8 kb gz (Vite, minified JS only).
 
-Not done yet: slots/children, lists inside a list row, a component inside a list row, build-time precompilation (the plugin
-still ships the template parser; dropping it would save ~4 kb gz of compile.js), name checks at build time.
+Not done yet: slots/children, lists inside a list row, a component inside a list row, name checks at build time.
 
 Measured after (lists bench, jfb, SSR): on par with Solid 2 on every list op (create1k 8.3 vs 8.6, append1k 6.8 vs 6.3 in jfb).
 **Runtime size went 6.8 → 9.9 kb gz**: `component.js` is ~2.9 kb gz and `page()` imports it even when no component is used

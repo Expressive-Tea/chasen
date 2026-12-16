@@ -2,12 +2,13 @@
 // Server-placed holes become plain HTML; on a resumed client they are never bound, walked for updates or recomputed.
 // Lists are mounted with each={name}; a list placed on the server (it needs only server data) is left as static HTML.
 import { compile } from './compile.js';
-import { expand } from './component.js';
 import { list } from './list.js';
 
 // cfg: { view, actions, lists, components } or a component (its props are wired to graph nodes of the same name).
 export function page(g, root, cfg) {
-  const { ast, actions, lists } = expand(g, cfg);
+  // Components bring their own expander, so a page without components never loads component.js (tree-shaken).
+  const via = cfg.__component ? cfg : Object.values(cfg.components ?? {})[0];
+  const { ast, actions = {}, lists = {} } = via ? via.expand(g, cfg) : { ast: cfg.view, actions: cfg.actions, lists: cfg.lists };
   const t = compile(ast, { has: (n) => g.has(n) }, new Set(Object.keys(actions)), new Set(Object.keys(lists)));
   // Each hole expression is a derived node named by its source: placed, explained and deduplicated like any node.
   for (const [src, e] of t.exprs) if (!g.has(src)) g.add({ [src]: { needs: e.deps, internal: true, run: (v) => e.fn((n) => v[n]) } });
