@@ -154,6 +154,24 @@ Caveats:
 - Solid gotcha found: `<App {...data} />` shifted hydration keys by one (silent; dev build shows "key miss"). Passing `data={data}` fixed it.
 - ssr ms includes JSON + UTF-8 encoding (flattens V8's lazy strings).
 
+## Slots and components inside list rows (2026-12-16)
+
+- **Slots**: `<Card title={t}><p>{body}</p></Card>` with `<slot>` in Card's view. The content is read in the **caller's** scope
+  (it sees the caller's names, not Card's); the slot's own children are the fallback. Content given to a component with no
+  `<slot>` is an error. One default slot, no named slots. A bare `{hole}` as slot content must fill its parent alone.
+- **Components inside a list row**: `<li><Badge label={it.label} hot={sel == it.id} /></li>` in a row component. Inside a row
+  every component node is a **row field**, prefixed by `as` (`badge.n`, `badge.text`): props wired to row fields or outer
+  nodes directly, expression props become row fields, state is per row (kept across item updates), actions are row actions.
+  Still one row subgraph validated once per list. `test/components.browser.mjs` checks per-row nested state, an outer node
+  reaching a nested prop, and an item change reaching it without re-creating DOM or losing state.
+- Still unsupported: lists inside a list row, slot content on an `each` component.
+- **Name checks at build time: not done, on purpose.** The Vite plugin would have to execute the component's `<script>` at
+  build time (it can import browser code) to know its names. A declarative format whose names are readable without running JS
+  (the owner's `@` directive idea) would make this possible.
+
+Size: full index 10.5 kb gz (was 10.0); a page without components unchanged at 7.4 kb gz. List hot path (list.js) unchanged,
+so the list benchmarks were not re-run.
+
 ## Components cost only when used (2026-12-16)
 
 `page()` no longer imports `component.js`; each component carries its expander (`C.expand`), so a page without components
@@ -188,7 +206,7 @@ authoring model instead of a new mental map; JSX rejected because arbitrary JS i
 - TodoMVC in two forms, both passing the full e2e test: `examples/todomvc` (strings, no build) and `examples/todomvc-html`
   (Vite build). Bundles: 11.1 kb gz (strings) and 10.8 kb gz (Vite, minified JS only).
 
-Not done yet: slots/children, lists inside a list row, a component inside a list row, name checks at build time.
+Not done yet: see "Slots and components inside list rows" above.
 
 Measured after (lists bench, jfb, SSR): on par with Solid 2 on every list op (create1k 8.3 vs 8.6, append1k 6.8 vs 6.3 in jfb).
 **Runtime size went 6.8 → 9.9 kb gz**: `component.js` is ~2.9 kb gz and `page()` imports it even when no component is used

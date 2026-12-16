@@ -68,3 +68,22 @@ assert.match(mod, /view: "\\n\\n\\n<p>hi<\/p>\\n"/, "<p> stays on line 4");
 assert.throws(() => sfc('<script>\nexport default {};\n</script>\n<p>\n  <b>{x}</i>\n</p>', 'y.html'), /y.html:5:\d+: template: expected <\/b>/);
 assert.throws(() => sfc('<script>const a = 1;</script><p></p>', 'z.html'), /must `export default/);
 assert.match(sfc('<script>import Item from "./Item.html";\nexport default {};</script><p></p>', 'w.html'), /components: \{ Item, \.\.\.__def\.components \}/);
+
+// Slots: content is read in the caller's scope; the slot's own children are the fallback.
+const Card = component({ name: 'Card', props: ['title'], view: '<section><h2>{title}</h2><div><slot><i>empty</i></slot></div></section>' });
+const g6 = graph({ t: { value: 'T' }, body: { value: 'B' } });
+assert.equal(page(g6, null, { components: { Card }, view: '<main><Card title={t}><p>{body}</p></Card><Card as="c2" title="x" /></main>' }).ssr(),
+  '<main><section><h2>T</h2><div><p>B</p></div></section><section><h2>x</h2><div><i>empty</i></div></section></main>');
+const NoSlot = component({ name: 'NoSlot', props: [], view: '<p>x</p>' });
+assert.throws(() => page(graph({}), null, { components: { NoSlot }, view: '<div><NoSlot><b>y</b></NoSlot></div>' }), /has no <slot>/);
+
+// A component inside a list row: its props, state and derived are row fields (prefixed); it reads the row and outer nodes.
+const Badge = component({ name: 'Badge', props: ['label', 'hot'], state: { n: 0 },
+  derived: { text: ({ label, n }) => label + ':' + n },
+  actions: { bump: ({ n }) => ({ n: n + 1 }) },
+  view: '<b class={hot ? "hot"} on:click={bump}>{text}</b>' });
+const Line = component({ name: 'Line', props: ['it', 'sel'], components: { Badge },
+  view: '<li><Badge label={it.label} hot={sel == it.id} /></li>' });
+const g7 = graph({ items: { value: [{ id: 1, label: 'a' }, { id: 2, label: 'b' }] }, sel: { value: 2, on: 'client' } });
+const p7 = page(g7, null, { components: { Line }, view: '<ul><Line each={items} sel={sel} /></ul>' });
+assert.equal(p7.ssr(), '<ul><li><b>a:0</b></li><li><b class="hot">b:0</b></li></ul>');

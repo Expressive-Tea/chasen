@@ -65,6 +65,7 @@ export const TodoItem = component({
 });
 // <ul><TodoItem each={visible} todos={todos} /></ul>      a list whose rows are the component
 // <Footer todos={todos} filter={filter} if={todos.length} />   used once: inlined, its nodes are footer.*
+// <Card title={t}><p>{body}</p></Card>                       content goes where Card's view has <slot>
 ```
 
 The same component as an `.html` file, with the Vite plugin (`import chasen from '@expressive-tea/chasen/vite'`):
