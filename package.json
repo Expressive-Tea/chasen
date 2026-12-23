@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.19",
-    "@solidjs/web": "^2.0.5",
+    "@solidjs/web": "^2.0.6",
     "babel-preset-solid": "^2.0.0-rc.2",
     "esbuild": "^0.28.2",
     "playwright": "^1.66.0",
