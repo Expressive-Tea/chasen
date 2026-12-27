@@ -45,7 +45,7 @@
     "build:example": "vite build --config examples/todomvc-html/vite.config.js --logLevel warn"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.19",
+    "@babel/core": "^7.29.21",
     "@solidjs/web": "^2.0.5",
     "babel-preset-solid": "^2.0.0-rc.2",
     "esbuild": "^0.28.2",
