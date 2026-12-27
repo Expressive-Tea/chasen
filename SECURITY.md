@@ -29,8 +29,7 @@ the name you ask for, or not at all if you prefer. There is no bug bounty.
 
 ## Supported versions
 
-Chasen has not been released. Until the first release, only the latest commit on `main` is
-supported.
+Only the latest 0.x release is supported: a fix goes out in a new release, not to older ones.
 
 ## Scope
 

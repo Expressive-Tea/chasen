@@ -28,8 +28,8 @@ This file says what the framework does and does not do for you, how we test it, 
 ## How we test
 
 - The browser tests check `@focus` and keyboard flows (Enter to add, Escape to cancel an edit) in the TodoMVC examples.
-- Not done yet: automated checks (axe-core) in CI, and manual passes with VoiceOver and NVDA. Both are planned before
-  the first public release.
+- Not done yet: automated checks (axe-core) in CI, and manual passes with VoiceOver and NVDA. Both are planned
+  before 1.0; the 0.x releases are experimental and come without them.
 
 ## Supported environments
 

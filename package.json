@@ -1,9 +1,26 @@
 {
   "name": "@expressive-tea/chasen",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "A web UI framework where the UI is a dependency graph: needs and provides checked up front, no virtual DOM, server/client placement derived from the graph.",
+  "keywords": [
+    "ui",
+    "framework",
+    "dependency-graph",
+    "reactive",
+    "ssr",
+    "no-virtual-dom",
+    "green-tea"
+  ],
+  "homepage": "https://github.com/Expressive-Tea/chasen#readme",
+  "bugs": "https://github.com/Expressive-Tea/chasen/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Expressive-Tea/chasen.git"
+  },
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -14,7 +31,8 @@
     "./viz": "./src/viz.js"
   },
   "files": [
-    "src"
+    "src",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test 'test/*.test.mjs'",
