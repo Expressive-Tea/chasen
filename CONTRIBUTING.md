@@ -6,8 +6,8 @@ the rules for changes; this file covers the process around them.
 
 ## Where to send your changes
 
-Open your pull request against **`main`**. Chasen is pre-release and has a single branch; a release
-branch model comes with the first release.
+Open your pull request against **`main`**. Chasen has a single branch, and releases are
+tags on it.
 
 ```bash
 # fork Expressive-Tea/chasen on GitHub, then

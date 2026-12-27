@@ -4,7 +4,13 @@ The UI as a dependency graph. Each piece of state or view declares what it **nee
 renders (a missing provider or a cycle is an error, not an `undefined` in production), updates run once per node in
 topological order, and what depends only on server data stays on the server: plain HTML, no payload, no hydration.
 
-No virtual DOM. Zero runtime dependencies. Status: early and private, not released; APIs can change.
+No virtual DOM. Zero runtime dependencies.
+
+> **Experimental.** Any 0.x release can change the API, so pin the exact version. There are no TypeScript types yet.
+
+```sh
+npm install --save-exact @expressive-tea/chasen
+```
 
 Chasen follows the philosophy of [Green Tea](https://green-tea.expressive-tea.io), whose HTTP API is a dependency graph.
 The chasen is the bamboo whisk used to prepare matcha.
