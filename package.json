@@ -38,5 +38,8 @@
     "svelte": "^5.61.0",
     "todomvc-app-css": "^2.4.3",
     "vite": "^8.4.4"
+  },
+  "overrides": {
+    "parse5": "^8.1.1"
   }
 }
