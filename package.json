@@ -53,7 +53,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "solid-js": "^2.0.5",
-    "svelte": "^5.61.0",
+    "svelte": "^5.63.0",
     "todomvc-app-css": "^2.4.3",
     "vite": "^8.4.4"
   },
